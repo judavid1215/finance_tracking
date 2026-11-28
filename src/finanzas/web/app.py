@@ -14,7 +14,8 @@
 - POST /api/instrumentos/<id>/mover  (JSON: origen, destino = ids de grupo) pasa todas sus operaciones
   del grupo de origen al de destino (si el destino ya lo tiene, se suman)
 - POST /api/importar/vista-previa  (multipart: archivo, grupo) lee un CSV sin guardar: de órdenes de
-  MyInvestor (un fondo) o de Flex Query de Interactive Brokers (acciones, formato "ibkr")
+  MyInvestor (un fondo), de Flex Query de Interactive Brokers (acciones, formato "ibkr") o el
+  historial de Bitvavo (bitcoin: compras y envíos a la billetera, formato "bitvavo")
   POST /api/importar  (multipart: archivo, grupo, nombre, ticker_yahoo) lo importa al grupo
 - GET /api/aportacion/<id>  evolución de una compra concreta, en la divisa del instrumento
 
@@ -36,6 +37,7 @@ from finanzas import (
     evolucion,
     grupos as grupos_,
     importacion,
+    importacion_bitvavo,
     importacion_ibkr,
     instrumentos,
     mercado,
@@ -317,6 +319,9 @@ def crear_app(
                     if importacion_ibkr.es_flex_query(ruta):
                         plan = importacion_ibkr.preparar(conn, ruta, grupo)
                         return jsonify(importacion_ibkr.a_json(plan))
+                    if importacion_bitvavo.es_bitvavo(ruta):
+                        plan = importacion_bitvavo.preparar(conn, ruta, grupo)
+                        return jsonify(importacion_bitvavo.a_json(plan))
                     p = importacion.previsualizar(conn, ruta, grupo)
                 except (ValueError, UnicodeDecodeError) as e:
                     abort(422, str(e))
@@ -351,6 +356,10 @@ def crear_app(
                         plan = importacion_ibkr.preparar(conn, ruta, grupo)
                         importacion_ibkr.aplicar(conn, plan)
                         resumen = importacion_ibkr.resumen(plan)
+                    elif importacion_bitvavo.es_bitvavo(ruta):  # bitcoin de Bitvavo
+                        plan = importacion_bitvavo.preparar(conn, ruta, grupo)
+                        importacion_bitvavo.aplicar(conn, plan)
+                        resumen = importacion_bitvavo.resumen(plan)
                     else:
                         p = importacion.previsualizar(conn, ruta, grupo)  # ISIN y divisa, del fichero
                         plan = importacion.importar(

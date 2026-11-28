@@ -415,7 +415,8 @@
   let paso = 1;
   let csv = null; // {archivo, previa} del fichero elegido
   const esIbkr = () => csv && csv.previa.formato === "ibkr"; // Flex Query de Interactive Brokers (acciones)
-  const nombreCsv = () => (esIbkr() ? "Interactive Brokers" : csv.previa.existente || $("csv-nombre").value).trim();
+  const esBitvavo = () => csv && csv.previa.formato === "bitvavo"; // historial de Bitvavo (bitcoin)
+  const nombreCsv = () => (esIbkr() ? "Interactive Brokers" : esBitvavo() ? "Bitvavo" : csv.previa.existente || $("csv-nombre").value).trim();
   function mostrarPaso() {
     for (const s of document.querySelectorAll("#asistente [data-paso]")) s.hidden = Number(s.dataset.paso) !== paso;
     document.querySelectorAll(".pasos li").forEach((li, i) => li.classList.toggle("activo", i + 1 === paso));
@@ -450,6 +451,11 @@
         csv = null;
         throw new Error(`Las ${plural(n, "operación", "operaciones")} del fichero ya están en el grupo ${grupo().nombre}.`);
       }
+      if (esBitvavo() && !csv.previa.compras.length && !csv.previa.envios.length) {
+        const n = csv.previa.repetidas;
+        csv = null;
+        throw new Error(`Las ${plural(n, "operación", "operaciones")} del fichero ya están en el grupo ${grupo().nombre}.`);
+      }
       if (csv.previa.ya_importado) {
         const nombre = csv.previa.existente;
         csv = null;
@@ -472,6 +478,24 @@
         textContent: `${fechaOp.format(new Date(o.fecha + "T00:00:00")).replace(/\./g, "")} · ${o.lado === "BUY" ? "Compra" : "Venta"} ${o.simbolo} · ${numero.format(o.participaciones)} part. a ${dinero(o.precio, o.divisa)}`,
       }));
       if (p.operaciones.length > 4) filas.push(Object.assign(document.createElement("li"), { className: "nota", textContent: `… ${p.operaciones.length - 4} más` }));
+      $("csv-lista").replaceChildren(...filas);
+      paso = 2;
+      return mostrarPaso();
+    }
+    if (esBitvavo()) {
+      $("csv-fondo").replaceChildren(
+        Object.assign(document.createElement("strong"), { textContent: "Bitvavo" }), " · Bitcoin");
+      $("csv-nombre-campo").hidden = $("csv-ticker-campo").hidden = true;
+      $("csv-validas").textContent = `${plural(p.compras.length, "compra", "compras")} · ${plural(p.envios.length, "envío", "envíos")}`;
+      $("csv-ignoradas").textContent = p.repetidas ? plural(p.repetidas, "ya estaba", "ya estaban") : "";
+      const fecha = (f) => fechaOp.format(new Date(f + "T00:00:00")).replace(/\./g, "");
+      const btc = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 8 }); // las comisiones de red son de millonésimas
+      const filas = [
+        ...p.compras.slice(0, 3).map((c) => `${fecha(c.fecha)} · Compra ${btc.format(c.participaciones)} BTC a ${dinero(c.precio, "EUR")}`),
+        ...p.envios.slice(0, 1).map((e) => `${fecha(e.fecha)} · Envío ${btc.format(e.enviado)} BTC (comisión de red ${btc.format(e.comision)} BTC)`),
+      ].map((textContent) => Object.assign(document.createElement("li"), { textContent }));
+      const mas = p.compras.length + p.envios.length - filas.length;
+      if (mas > 0) filas.push(Object.assign(document.createElement("li"), { className: "nota", textContent: `… ${mas} más` }));
       $("csv-lista").replaceChildren(...filas);
       paso = 2;
       return mostrarPaso();
@@ -510,6 +534,14 @@
           `Se añadirán ${plural(p.operaciones.length, "operación", "operaciones")} de acciones (${plural(p.nuevos.length, "instrumento nuevo", "instrumentos nuevos")}) al grupo `,
           Object.assign(document.createElement("strong"), { textContent: grupo().nombre }), ".");
         $("nota-csv").textContent = p.nota;
+        paso = 3;
+        return mostrarPaso();
+      }
+      if (esBitvavo()) {
+        $("resumen-csv").replaceChildren(
+          `Se añadirán ${plural(p.compras.length, "compra", "compras")} y ${plural(p.envios.length, "envío", "envíos")} de bitcoin al grupo `,
+          Object.assign(document.createElement("strong"), { textContent: grupo().nombre }), ".");
+        $("nota-csv").textContent = "El envío a la billetera no es una venta: solo su comisión de red resta de la posición. " + p.nota;
         paso = 3;
         return mostrarPaso();
       }

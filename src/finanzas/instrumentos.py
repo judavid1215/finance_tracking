@@ -122,6 +122,7 @@ def borrar_con_operaciones(conn: sqlite3.Connection, id: int) -> bool:
     Todo junto o nada. Devuelve True si existía. Es irreversible.
     """
     try:
+        conn.execute("DELETE FROM envios_red WHERE instrumento_id = ?", (id,))
         conn.execute("DELETE FROM ventas WHERE instrumento_id = ?", (id,))
         conn.execute("DELETE FROM compras WHERE instrumento_id = ?", (id,))
         cur = conn.execute("DELETE FROM instrumentos WHERE id = ?", (id,))

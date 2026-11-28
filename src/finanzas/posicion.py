@@ -6,6 +6,10 @@ por fecha y, con la misma fecha, primero las compras y luego las ventas.
 
 La comisión de una compra encarece el coste (se suma a lo invertido). La de una venta no
 cambia la posición: solo se guarda (servirá para calcular la ganancia realizada).
+
+La comisión de red de un envío a billetera propia (tabla envios_red) se trata como una venta
+sin ingreso: quita esas participaciones y su parte del coste, y el coste medio no cambia. Va
+después de las compras y ventas del mismo día. El envío en sí no mueve nada.
 """
 
 import sqlite3
@@ -17,6 +21,10 @@ FROM compras WHERE instrumento_id = :id AND (:grupo IS NULL OR grupo_id = :grupo
 UNION ALL
 SELECT 'venta', 1, id, fecha, participaciones, precio, comision
 FROM ventas WHERE instrumento_id = :id AND (:grupo IS NULL OR grupo_id = :grupo)
+UNION ALL
+SELECT 'red', 2, id, fecha, comision, '0', '0'
+FROM envios_red
+WHERE instrumento_id = :id AND (:grupo IS NULL OR grupo_id = :grupo) AND CAST(comision AS REAL) > 0
 ORDER BY fecha, orden, id
 """
 
@@ -40,7 +48,8 @@ def historial(
         else:
             if n > participaciones:
                 raise ValueError(
-                    f"venta {m['id']} ({m['fecha']}): "
+                    f"{'venta' if m['tipo'] == 'venta' else 'comisión de red'} {m['id']} "
+                    f"({m['fecha']}): "
                     f"solo hay {participaciones} participaciones hasta esa fecha"
                 )
             invertido = invertido * (participaciones - n) / participaciones

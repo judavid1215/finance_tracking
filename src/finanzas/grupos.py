@@ -65,12 +65,12 @@ def mover_instrumento(
     )
     cuenta = lambda g: sum(  # noqa: E731
         conn.execute(en_grupo.format(t=t), {"i": instrumento_id, "g": g}).fetchone()[0]
-        for t in ("compras", "ventas")
+        for t in ("compras", "ventas", "envios_red")
     )
     movidas = cuenta(origen_id)
     if not movidas:
         raise ValueError("El instrumento no tiene operaciones en el grupo de origen")
-    for tabla in ("compras", "ventas"):
+    for tabla in ("compras", "ventas", "envios_red"):
         conn.execute(
             f"UPDATE {tabla} SET grupo_id = ? WHERE instrumento_id = ? AND grupo_id = ?",
             (destino_id, instrumento_id, origen_id),
@@ -86,7 +86,8 @@ def borrar(conn: sqlite3.Connection, id: int) -> bool:
     """
     usado = conn.execute(
         "SELECT (SELECT COUNT(*) FROM compras WHERE grupo_id = :id)"
-        " + (SELECT COUNT(*) FROM ventas WHERE grupo_id = :id)",
+        " + (SELECT COUNT(*) FROM ventas WHERE grupo_id = :id)"
+        " + (SELECT COUNT(*) FROM envios_red WHERE grupo_id = :id)",
         {"id": id},
     ).fetchone()[0]
     if usado:
@@ -102,6 +103,7 @@ def borrar_con_operaciones(conn: sqlite3.Connection, id: int) -> bool:
     Todo junto o nada. Devuelve True si existía. Es irreversible.
     """
     try:
+        conn.execute("DELETE FROM envios_red WHERE grupo_id = ?", (id,))
         conn.execute("DELETE FROM ventas WHERE grupo_id = ?", (id,))
         conn.execute("DELETE FROM compras WHERE grupo_id = ?", (id,))
         cur = conn.execute("DELETE FROM grupos WHERE id = ?", (id,))

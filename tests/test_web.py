@@ -366,3 +366,43 @@ def test_importar_csv_de_ibkr_por_la_web(cliente):
     assert [i["nombre"] for i in grupo["instrumentos"]] == ["NVIDIA CORP"]
     otra = subir("/api/importar/vista-previa").get_json()  # reimportar: ya no hay nada nuevo
     assert otra["operaciones"] == [] and otra["repetidas"] == 1
+
+
+def _csv_bitvavo() -> bytes:
+    cab = (
+        "Timezone,Date,Time,Type,Currency,Amount,Quote Currency,Quote Price,"
+        "Received / Paid Currency,Received / Paid Amount,Fee currency,Fee amount,Status,"
+        "Transaction ID,Address"
+    )
+    filas = [
+        "Europe/Madrid,2026-02-02,12:14:16,withdrawal,BTC,-0.001,,,,,BTC,0.00001,Completed,w,bc1q",
+        "Europe/Madrid,2026-02-01,19:48:12.701,buy,BTC,0.001,EUR,60000,EUR,-60.10,EUR,0.1,"
+        "Completed,b,",
+        "Europe/Madrid,2026-02-01,19:47:54,deposit,EUR,60,,,,,EUR,0.6,Completed,d,",
+    ]
+    return "\n".join([cab, *filas]).encode()
+
+
+def test_importar_csv_de_bitvavo_por_la_web_exige_grupo(cliente):
+    import io
+
+    def subir(url, grupo="Cripto"):
+        datos = {"archivo": (io.BytesIO(_csv_bitvavo()), "bitvavo.csv"), "grupo": grupo}
+        return cliente.post(url, data=datos, content_type="multipart/form-data")
+
+    assert subir("/api/importar/vista-previa", grupo="").status_code == 422  # sin grupo no se importa
+    assert subir("/api/importar", grupo="").status_code == 422
+    r = subir("/api/importar/vista-previa")
+    previa = r.get_json()
+    assert r.status_code == 200 and previa["formato"] == "bitvavo"
+    assert previa["compras"] == [
+        {"fecha": "2026-02-01", "participaciones": 0.001, "precio": 60000.0, "comision": 0.7}
+    ]
+    assert previa["envios"] == [{"fecha": "2026-02-02", "enviado": 0.001, "comision": 1e-05}]
+    assert subir("/api/importar").status_code == 201
+    grupos = cliente.get("/api/operaciones").get_json()["grupos"]
+    assert [i["nombre"] for g in grupos if g["nombre"] == "Cripto" for i in g["instrumentos"]] == [
+        "Bitcoin"
+    ]
+    otra = subir("/api/importar/vista-previa").get_json()
+    assert otra["compras"] == [] and otra["envios"] == [] and otra["repetidas"] == 2

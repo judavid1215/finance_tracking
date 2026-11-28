@@ -32,7 +32,6 @@ from pathlib import Path
 from finanzas import compras, db, grupos, instrumentos, ventas
 
 RUTA_DB = Path(__file__).resolve().parents[2] / "data" / "finanzas.sqlite3"
-GRUPO_IBKR = "Interactive Brokers"
 DECIMALES = Decimal("0.00000001")  # el máximo que admiten participaciones y precio
 
 COLUMNAS = [
@@ -377,14 +376,14 @@ def a_json(plan: dict) -> dict:
 
 def importar_csv(
     ruta: str | Path,
-    grupo: str = GRUPO_IBKR,
+    grupo: str,
     ruta_db: str | Path = RUTA_DB,
     tickers_yahoo: dict[str, str] | None = None,
     solo_ver: bool = False,
 ) -> dict:
     """Importa el CSV de la Flex Query, imprime un resumen y devuelve el plan.
 
-    `grupo` es el grupo al que van las operaciones (se crea si no existe). `tickers_yahoo`
+    `grupo` es obligatorio: el grupo al que van las operaciones (se crea si no existe). `tickers_yahoo`
     ({"IBE": "IBE.MC"}) fija el símbolo de Yahoo de los instrumentos nuevos. Con `solo_ver` no
     se escribe nada. Lanza ValueError sin escribir nada si el CSV tiene algún problema.
     """

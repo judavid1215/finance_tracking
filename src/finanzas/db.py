@@ -55,6 +55,22 @@ CREATE TABLE IF NOT EXISTS ventas (
 );
 CREATE INDEX IF NOT EXISTS ix_ventas_instrumento ON ventas(instrumento_id);
 
+-- Envíos de un instrumento (hoy, bitcoin) a una billetera propia. El envío no es una venta: solo
+-- cuenta la comisión de red, que sale de la posición como una venta sin ingreso (el coste medio no
+-- cambia). `enviado` es lo que sale del exchange (incluye la comisión); a la billetera llega
+-- enviado - comision. Cantidades en la unidad del instrumento (BTC), como TEXT decimal.
+CREATE TABLE IF NOT EXISTS envios_red (
+    id              INTEGER PRIMARY KEY,
+    instrumento_id  INTEGER NOT NULL REFERENCES instrumentos(id),
+    grupo_id        INTEGER NOT NULL REFERENCES grupos(id),
+    fecha           TEXT NOT NULL CHECK (date(fecha) = fecha),  -- AAAA-MM-DD
+    enviado         TEXT NOT NULL CHECK (CAST(enviado AS REAL) > 0),
+    comision        TEXT NOT NULL CHECK (CAST(comision AS REAL) >= 0
+                                         AND CAST(comision AS REAL) <= CAST(enviado AS REAL)),
+    direccion       TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_envios_red_instrumento ON envios_red(instrumento_id);
+
 -- Precio de mercado de un instrumento en una fecha (a mano). Uno por instrumento y día.
 CREATE TABLE IF NOT EXISTS precios (
     id              INTEGER PRIMARY KEY,
@@ -117,6 +133,20 @@ JOIN instrumentos i ON i.id = v.instrumento_id
 JOIN grupos g ON g.id = v.grupo_id
 LEFT JOIN identificadores d ON d.instrumento_id = i.id AND d.tipo = 'ISIN'
 ORDER BY v.fecha, v.id;
+
+DROP VIEW IF EXISTS envios_red_detalle;
+CREATE VIEW envios_red_detalle AS
+SELECT e.id,
+       i.nombre AS instrumento,
+       g.nombre AS grupo,
+       strftime('%d-%m-%Y', e.fecha) AS fecha,
+       e.enviado,
+       e.comision,
+       e.direccion
+FROM envios_red e
+JOIN instrumentos i ON i.id = e.instrumento_id
+JOIN grupos g ON g.id = e.grupo_id
+ORDER BY e.fecha, e.id;
 
 -- Ticks de ETFs, acciones y cripto: los más recientes primero. momento_utc es el guardado y
 -- hora_local el mismo instante en la hora de este ordenador.
