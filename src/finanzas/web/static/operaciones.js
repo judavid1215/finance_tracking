@@ -197,7 +197,7 @@
         if (x.tipo === nav.t) lista.append(fila(x.nombre, plural(x.ops.length, "operación", "operaciones"), () => { nav.i = k; pintar(); }));
       });
     } else {
-      acciones.append(boton("+ Añadir", { abrir: "d-anadir" }, "primario"), boton("Exportar CSV", { exportar: "1" }), boton("Mover a otro grupo", { abrir: "d-mover" }), boton("Borrar instrumento", { borrarInstrumento: "1" }, "peligro"));
+      acciones.append(boton("+ Añadir", { abrir: "d-anadir" }, "primario"), boton("Exportar CSV", { exportar: "1" }), boton("Mover a otro grupo", { abrir: "d-mover" }), boton("Editar instrumento", { editarInstrumento: "1" }), boton("Borrar instrumento", { borrarInstrumento: "1" }, "peligro"));
       instrumento().ops.forEach((o) => lista.append(filaOperacion(o)));
     }
   }
@@ -391,6 +391,41 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-exportar-tipo]");
     if (b) window.location.href = `/api/grupos/${grupo().id}/exportar?tipo=${encodeURIComponent(b.dataset.exportarTipo)}`;
+  });
+
+  // Editar nombre, identificador y ticker de Yahoo del instrumento abierto
+  document.addEventListener("click", async (e) => {
+    if (!e.target.closest("[data-editar-instrumento]")) return;
+    try {
+      const d = await pedir(`/api/instrumentos/${instrumento().id}`);
+      $("ctx-editar-inst").textContent = `${d.tipo} · ${d.divisa}`;
+      $("ed-etiqueta-id").textContent = IDENTIFICADOR[d.tipo] || "Identificador";
+      $("ed-nombre").value = d.nombre;
+      $("ed-ident").value = d.identificador;
+      $("ed-ticker").value = d.ticker_yahoo;
+      error("error-editar-inst", "");
+      $("d-editar-inst").showModal();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+  $("guardar-inst").addEventListener("click", async (e) => {
+    e.preventDefault();
+    if (!$("d-editar-inst").querySelector("form").reportValidity()) return;
+    try {
+      await enviar(`/api/instrumentos/${instrumento().id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: $("ed-nombre").value, identificador: $("ed-ident").value, ticker_yahoo: $("ed-ticker").value }),
+      });
+      const id = instrumento().id;
+      const k = creados.findIndex((c) => c.inst.id === id);
+      if (k >= 0) creados.splice(k, 1); // se vuelve a leer del servidor (si ya tiene operaciones)
+      $("d-editar-inst").close();
+      await recargar();
+    } catch (err) {
+      error("error-editar-inst", err.message);
+    }
   });
 
   // Borrar el instrumento entero (todas sus operaciones, en todos los grupos, y sus precios)

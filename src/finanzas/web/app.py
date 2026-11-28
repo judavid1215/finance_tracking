@@ -510,6 +510,41 @@ def crear_app(
             conn.close()
         return jsonify(resp), 201 if creado else 200
 
+    @app.get("/api/instrumentos/<int:instrumento_id>")
+    def datos_instrumento(instrumento_id):
+        conn = abrir()
+        try:
+            inst = instrumentos.obtener(conn, instrumento_id)
+        finally:
+            conn.close()
+        if inst is None:
+            abort(404, "No existe ese instrumento")
+        return jsonify({"id": inst["id"], "nombre": inst["nombre"], "tipo": inst["tipo"],
+                        "divisa": inst["divisa"], "identificador": inst["identificador"] or "",
+                        "ticker_yahoo": inst["ticker_yahoo"] or ""})
+
+    @app.put("/api/instrumentos/<int:instrumento_id>")
+    def editar_instrumento(instrumento_id):
+        """JSON: nombre, identificador, ticker_yahoo (los que falten no se tocan; ticker vacío
+        lo quita). El tipo y la divisa no se cambian."""
+        d = request.get_json(silent=True) or {}
+        conn = abrir()
+        try:
+            try:
+                if instrumentos.obtener(conn, instrumento_id) is None:
+                    abort(404, "No existe ese instrumento")
+                if "nombre" in d:
+                    instrumentos.renombrar(conn, instrumento_id, str(d["nombre"] or ""))
+                if str(d.get("identificador") or "").strip():
+                    instrumentos.asignar_identificador(conn, instrumento_id, str(d["identificador"]))
+                if "ticker_yahoo" in d:
+                    instrumentos.asignar_ticker_yahoo(conn, instrumento_id, d["ticker_yahoo"])
+            except ValueError as e:
+                abort(422, str(e))
+        finally:
+            conn.close()
+        return "", 204
+
     @app.delete("/api/instrumentos/<int:instrumento_id>")
     def borrar_instrumento(instrumento_id):
         conn = abrir()

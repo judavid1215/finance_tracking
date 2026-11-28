@@ -294,6 +294,23 @@ def test_reutilizar_instrumento_le_pone_el_ticker_de_yahoo(cliente, tmp_path):
         conn.close()
 
 
+def test_editar_instrumento(cliente):
+    a = cliente.post("/api/instrumentos", json={"nombre": "Oro", "tipo": "ETF", "divisa": "EUR",
+                                                "identificador": "FR0013416716"}).get_json()
+    cliente.post("/api/instrumentos", json={"nombre": "Otro", "tipo": "ETF", "divisa": "EUR",
+                                            "identificador": "IE00B4L5Y983"})
+    r = cliente.put(f"/api/instrumentos/{a['id']}",
+                    json={"nombre": "Amundi Gold", "identificador": "FR0013416716", "ticker_yahoo": "gold.mi"})
+    assert r.status_code == 204
+    d = cliente.get(f"/api/instrumentos/{a['id']}").get_json()
+    assert (d["nombre"], d["identificador"], d["ticker_yahoo"]) == ("Amundi Gold", "FR0013416716", "GOLD.MI")
+    # ticker vacío lo quita; nombre repetido o inexistente se rechaza
+    cliente.put(f"/api/instrumentos/{a['id']}", json={"ticker_yahoo": ""})
+    assert cliente.get(f"/api/instrumentos/{a['id']}").get_json()["ticker_yahoo"] == ""
+    assert cliente.put(f"/api/instrumentos/{a['id']}", json={"nombre": "Otro"}).status_code == 422
+    assert cliente.put("/api/instrumentos/999", json={"nombre": "X"}).status_code == 404
+
+
 def test_crear_instrumento_datos_invalidos(cliente):
     base = {"nombre": "X", "tipo": "Fondo", "divisa": "EUR", "identificador": "IE00B5BMR087"}
     assert cliente.post("/api/instrumentos", json={**base, "nombre": " "}).status_code == 422

@@ -109,6 +109,21 @@ def asignar_ticker_yahoo(conn: sqlite3.Connection, id: int, ticker: str | None) 
     conn.commit()
 
 
+def renombrar(conn: sqlite3.Connection, id: int, nombre: str) -> None:
+    """Cambia el nombre de un instrumento. ValueError si no existe, está vacío o ya lo usa otro."""
+    if obtener(conn, id) is None:
+        raise ValueError("No existe ese instrumento")
+    nombre = nombre.strip()
+    if not nombre:
+        raise ValueError("Falta el nombre")
+    try:
+        conn.execute("UPDATE instrumentos SET nombre = ? WHERE id = ?", (nombre, id))
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        raise ValueError(f"Ya existe un instrumento llamado '{nombre}'") from None
+    conn.commit()
+
+
 def borrar(conn: sqlite3.Connection, id: int) -> bool:
     """Borra por id (y su identificador). Devuelve True si existía, False si no."""
     cur = conn.execute("DELETE FROM instrumentos WHERE id = ?", (id,))
