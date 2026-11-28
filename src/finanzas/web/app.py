@@ -15,9 +15,13 @@
 - DELETE /api/instrumentos/<id>  borra el instrumento con todas sus operaciones y precios
 - POST /api/instrumentos/<id>/mover  (JSON: origen, destino = ids de grupo) pasa todas sus operaciones
   del grupo de origen al de destino (si el destino ya lo tiene, se suman)
+- GET /api/instrumentos/<id>/exportar?grupo=<id>  descarga un CSV con las operaciones del instrumento
+  en ese grupo (formato propio, reimportable)
+- GET /api/grupos/<id>/exportar?tipo=Accion  un solo CSV con todos los instrumentos de ese tipo del grupo
 - POST /api/importar/vista-previa  (multipart: archivo, grupo) lee un CSV sin guardar: de órdenes de
-  MyInvestor (un fondo), de Flex Query de Interactive Brokers (acciones, formato "ibkr") o el
-  historial de Bitvavo (bitcoin: compras y envíos a la billetera, formato "bitvavo")
+  MyInvestor (un fondo), de Flex Query de Interactive Brokers (acciones, formato "ibkr"), el
+  historial de Bitvavo (bitcoin: compras y envíos a la billetera, formato "bitvavo") o el
+  formato propio exportado por la app (formato "propio")
   POST /api/importar  (multipart: archivo, grupo, nombre, ticker_yahoo) lo importa al grupo
 - GET /api/aportacion/<id>  evolución de una compra concreta, en la divisa del instrumento
 
@@ -25,12 +29,13 @@ Las cantidades salen como números normales (float): son solo para dibujar el gr
 cálculos siguen haciéndose en Decimal.
 """
 
+import io
 import sqlite3
 import tempfile
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request
+from flask import Flask, abort, jsonify, request, send_file
 
 from finanzas import (
     aportacion,
@@ -38,12 +43,15 @@ from finanzas import (
     db,
     evolucion,
     grupos as grupos_,
+    exportacion,
     importacion,
     importacion_bitvavo,
     importacion_ibkr,
+    importacion_propia,
     instrumentos,
     mercado,
     periodos,
+    posicion,
     ventas,
 )
 
@@ -158,10 +166,20 @@ def crear_app(
                         "WHERE p.instrumento_id = ? AND p.fecha <= ? ORDER BY p.fecha DESC LIMIT 1",
                         (instrumento, r["hasta"].isoformat()),
                     ).fetchone()
+                # Participaciones que había al final del periodo (solo con un instrumento concreto:
+                # sumar las de instrumentos distintos no significaría nada).
+                limite = r["hasta"].date() if isinstance(r["hasta"], datetime) else r["hasta"]
+                try:
+                    pasos = posicion.historial(conn, instrumento, grupo)
+                except ValueError:  # datos incoherentes: sin participaciones, el resto sigue
+                    pasos = None
+                part = None
+                if pasos is not None:
+                    part = next((p for fecha, p, _ in reversed(pasos) if fecha <= limite.isoformat()), 0)
             finally:
                 conn.close()
             if f:
-                precio = {"fecha": f[0], "valor": float(f[1]), "divisa": f[2]}
+                precio = {"fecha": f[0], "valor": float(f[1]), "divisa": f[2], "participaciones": _num(part)}
         return jsonify(
             {
                 "precio": precio,
@@ -318,6 +336,9 @@ def crear_app(
                 ruta = Path(carpeta) / "ordenes.csv"
                 archivo.save(ruta)
                 try:
+                    if importacion_propia.es_formato_propio(ruta):
+                        plan = importacion_propia.preparar(conn, ruta, grupo)
+                        return jsonify(importacion_propia.a_json(plan))
                     if importacion_ibkr.es_flex_query(ruta):
                         plan = importacion_ibkr.preparar(conn, ruta, grupo)
                         return jsonify(importacion_ibkr.a_json(plan))
@@ -354,7 +375,11 @@ def crear_app(
                 ruta = Path(carpeta) / "ordenes.csv"
                 archivo.save(ruta)
                 try:
-                    if importacion_ibkr.es_flex_query(ruta):  # acciones de Interactive Brokers
+                    if importacion_propia.es_formato_propio(ruta):  # CSV exportado por la app
+                        plan = importacion_propia.preparar(conn, ruta, grupo)
+                        importacion_propia.aplicar(conn, plan)
+                        resumen = importacion_propia.resumen(plan)
+                    elif importacion_ibkr.es_flex_query(ruta):  # acciones de Interactive Brokers
                         plan = importacion_ibkr.preparar(conn, ruta, grupo)
                         importacion_ibkr.aplicar(conn, plan)
                         resumen = importacion_ibkr.resumen(plan)
@@ -375,6 +400,49 @@ def crear_app(
             conn.close()
         tras_importar()  # sin precios no se puede dibujar nada: se bajan ya
         return jsonify({"resumen": resumen}), 201
+
+    @app.get("/api/instrumentos/<int:instrumento_id>/exportar")
+    def exportar_instrumento(instrumento_id):
+        """?grupo=<id>: descarga el CSV con las operaciones del instrumento en ese grupo."""
+        grupo_id = _entero("grupo")
+        if grupo_id is None:
+            abort(400, "falta el grupo")
+        conn = abrir()
+        try:
+            texto = exportacion.exportar(conn, instrumento_id, grupo_id)
+            inst = instrumentos.obtener(conn, instrumento_id)
+            g = conn.execute("SELECT nombre FROM grupos WHERE id = ?", (grupo_id,)).fetchone()
+        finally:
+            conn.close()
+        if texto is None or g is None:
+            abort(404, "No hay operaciones de ese instrumento en ese grupo")
+        return send_file(
+            io.BytesIO(texto.encode("utf-8-sig")),
+            mimetype="text/csv",
+            as_attachment=True,
+            download_name=exportacion.nombre_fichero(inst["nombre"], g["nombre"]),
+        )
+
+    @app.get("/api/grupos/<int:grupo_id>/exportar")
+    def exportar_tipo(grupo_id):
+        """?tipo=Accion (por defecto): un CSV con todos los instrumentos de ese tipo en el grupo."""
+        tipo = instrumentos.normalizar_tipo(request.args.get("tipo", "Accion"))
+        if tipo not in instrumentos.TIPOS:
+            abort(400, "tipo de instrumento no válido")
+        conn = abrir()
+        try:
+            texto = exportacion.exportar_tipo(conn, grupo_id, tipo)
+            g = conn.execute("SELECT nombre FROM grupos WHERE id = ?", (grupo_id,)).fetchone()
+        finally:
+            conn.close()
+        if texto is None or g is None:
+            abort(404, "Ese grupo no tiene operaciones de ese tipo")
+        return send_file(
+            io.BytesIO(texto.encode("utf-8-sig")),
+            mimetype="text/csv",
+            as_attachment=True,
+            download_name=exportacion.nombre_fichero(exportacion.NOMBRE_TIPO[tipo], g["nombre"]),
+        )
 
     @app.post("/api/grupos")
     def crear_grupo():

@@ -143,7 +143,9 @@ function pintarTarjetas(r) {
     const cuando = esDia()
       ? fechaHora.format(new Date(pc.fecha))
       : aFecha(pc.fecha).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" });
-    pr.textContent = `Participación: ${div.format(pc.valor)} (${cuando})`;
+    const part = pc.participaciones === null || pc.participaciones === undefined
+      ? "" : ` · ${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 8 }).format(pc.participaciones)} part.`;
+    pr.textContent = `Participación: ${div.format(pc.valor)} (${cuando})${part}`;
   }
   $("t-invertido").textContent = res ? `Invertido ${euros.format(res.invertido)}` : "";
   const g = $("t-ganancia"), p = $("t-rentab");

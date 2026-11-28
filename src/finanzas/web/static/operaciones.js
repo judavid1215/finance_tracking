@@ -192,11 +192,12 @@
       tiposDelGrupo().forEach(([clave, nombre, n]) => lista.append(fila(nombre, plural(n, "instrumento", "instrumentos"), () => { nav.t = clave; pintar(); })));
     } else if (nav.i === null) {
       acciones.append(boton("+ Instrumento", { abrir: "d-instrumento" }, "primario"), boton("Importar CSV", { abrir: "d-csv" }));
+      if (nav.t === "Accion") acciones.append(boton("Exportar todas las acciones", { exportarTipo: "Accion" }));
       grupo().instrumentos.forEach((x, k) => {
         if (x.tipo === nav.t) lista.append(fila(x.nombre, plural(x.ops.length, "operación", "operaciones"), () => { nav.i = k; pintar(); }));
       });
     } else {
-      acciones.append(boton("+ Añadir", { abrir: "d-anadir" }, "primario"), boton("Mover a otro grupo", { abrir: "d-mover" }), boton("Borrar instrumento", { borrarInstrumento: "1" }, "peligro"));
+      acciones.append(boton("+ Añadir", { abrir: "d-anadir" }, "primario"), boton("Exportar CSV", { exportar: "1" }), boton("Mover a otro grupo", { abrir: "d-mover" }), boton("Borrar instrumento", { borrarInstrumento: "1" }, "peligro"));
       instrumento().ops.forEach((o) => lista.append(filaOperacion(o)));
     }
   }
@@ -380,6 +381,18 @@
     }
   });
 
+  // Descargar las operaciones del instrumento abierto, en este grupo, como CSV reimportable
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-exportar]")) return;
+    window.location.href = `/api/instrumentos/${instrumento().id}/exportar?grupo=${grupo().id}`;
+  });
+
+  // Descargar en un solo CSV todos los instrumentos de un tipo (acciones) del grupo abierto
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-exportar-tipo]");
+    if (b) window.location.href = `/api/grupos/${grupo().id}/exportar?tipo=${encodeURIComponent(b.dataset.exportarTipo)}`;
+  });
+
   // Borrar el instrumento entero (todas sus operaciones, en todos los grupos, y sus precios)
   document.addEventListener("click", async (e) => {
     if (!e.target.closest("[data-borrar-instrumento]")) return;
@@ -472,7 +485,19 @@
   let csv = null; // {archivo, previa} del fichero elegido
   const esIbkr = () => csv && csv.previa.formato === "ibkr"; // Flex Query de Interactive Brokers (acciones)
   const esBitvavo = () => csv && csv.previa.formato === "bitvavo"; // historial de Bitvavo (bitcoin)
-  const nombreCsv = () => (esIbkr() ? "Interactive Brokers" : esBitvavo() ? "Bitvavo" : csv.previa.existente || $("csv-nombre").value).trim();
+  const esPropio = () => csv && csv.previa.formato === "propio"; // CSV exportado por esta aplicación
+  // El CSV propio puede traer varios instrumentos: se junta todo para enseñarlo
+  const resumenPropio = (p) => {
+    const ins = p.instrumentos;
+    const suma = (k) => ins.reduce((t, x) => t + x[k].length, 0);
+    return {
+      nombre: ins.length === 1 ? ins[0].nombre : plural(ins.length, "instrumento", "instrumentos"),
+      nuevos: ins.filter((x) => !x.existente).length,
+      compras: suma("compras"), ventas: suma("ventas"), envios: suma("envios"),
+      ops: ins.flatMap((x) => [...x.compras.map((o) => ["Compra", o]), ...x.ventas.map((o) => ["Venta", o]), ...x.envios.map((o) => ["Envío", o])].map(([t, o]) => [t, o, x])),
+    };
+  };
+  const nombreCsv = () => (esIbkr() ? "Interactive Brokers" : esBitvavo() ? "Bitvavo" : esPropio() ? resumenPropio(csv.previa).nombre : csv.previa.existente || $("csv-nombre").value).trim();
   function mostrarPaso() {
     for (const s of document.querySelectorAll("#asistente [data-paso]")) s.hidden = Number(s.dataset.paso) !== paso;
     document.querySelectorAll(".pasos li").forEach((li, i) => li.classList.toggle("activo", i + 1 === paso));
@@ -538,6 +563,23 @@
       paso = 2;
       return mostrarPaso();
     }
+    if (esPropio()) {
+      const r = resumenPropio(p);
+      $("csv-fondo").replaceChildren(
+        Object.assign(document.createElement("strong"), { textContent: r.nombre }),
+        ` · ${plural(r.nuevos, "instrumento nuevo", "instrumentos nuevos")}`);
+      $("csv-nombre-campo").hidden = $("csv-ticker-campo").hidden = true;
+      $("csv-validas").textContent = [plural(r.compras, "compra", "compras"), r.ventas && plural(r.ventas, "venta", "ventas"), r.envios && plural(r.envios, "envío", "envíos")].filter(Boolean).join(" · ");
+      $("csv-ignoradas").textContent = "";
+      const fecha = (f) => fechaOp.format(new Date(f + "T00:00:00")).replace(/\./g, "");
+      const filas = r.ops.slice(0, 4).map(([t, o, x]) => Object.assign(document.createElement("li"), {
+        textContent: `${fecha(o.fecha)} · ${t} ${p.instrumentos.length > 1 ? x.nombre + " · " : ""}${numero.format(o.cantidad)}` + (o.precio === null ? "" : ` a ${dinero(o.precio, x.divisa)}`),
+      }));
+      if (r.ops.length > 4) filas.push(Object.assign(document.createElement("li"), { className: "nota", textContent: `… ${r.ops.length - 4} más` }));
+      $("csv-lista").replaceChildren(...filas);
+      paso = 2;
+      return mostrarPaso();
+    }
     if (esBitvavo()) {
       $("csv-fondo").replaceChildren(
         Object.assign(document.createElement("strong"), { textContent: "Bitvavo" }), " · Bitcoin");
@@ -590,6 +632,17 @@
           `Se añadirán ${plural(p.operaciones.length, "operación", "operaciones")} de acciones (${plural(p.nuevos.length, "instrumento nuevo", "instrumentos nuevos")}) al grupo `,
           Object.assign(document.createElement("strong"), { textContent: grupo().nombre }), ".");
         $("nota-csv").textContent = p.nota;
+        paso = 3;
+        return mostrarPaso();
+      }
+      if (esPropio()) {
+        const r = resumenPropio(p);
+        $("resumen-csv").replaceChildren(
+          `Se añadirán ${plural(r.ops.length, "operación", "operaciones")} de `,
+          Object.assign(document.createElement("strong"), { textContent: r.nombre }),
+          " al grupo ",
+          Object.assign(document.createElement("strong"), { textContent: grupo().nombre }), ".");
+        $("nota-csv").textContent = r.nuevos ? `Se crearán ${plural(r.nuevos, "instrumento nuevo", "instrumentos nuevos")} con los datos del CSV.` : "";
         paso = 3;
         return mostrarPaso();
       }

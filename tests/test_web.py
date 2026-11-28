@@ -441,3 +441,17 @@ def test_importar_csv_de_bitvavo_por_la_web_exige_grupo(cliente):
     ]
     otra = subir("/api/importar/vista-previa").get_json()
     assert otra["compras"] == [] and otra["envios"] == [] and otra["repetidas"] == 2
+
+
+def test_evolucion_con_instrumento_trae_las_participaciones(cliente):
+    o = cliente.get("/api/opciones").get_json()
+    inst = o["instrumentos"][0]["id"]
+    pension = next(g["id"] for g in o["grupos"] if g["nombre"] == "Pension")
+    # todos los grupos: 2 + 1 participaciones
+    r = cliente.get(f"/api/evolucion?periodo=MAX&instrumento={inst}").get_json()
+    assert r["precio"]["participaciones"] == 3.0
+    # solo el grupo Pension: 1
+    r = cliente.get(f"/api/evolucion?periodo=MAX&instrumento={inst}&grupo={pension}").get_json()
+    assert r["precio"]["participaciones"] == 1.0
+    # sin instrumento concreto no hay precio ni participaciones
+    assert cliente.get("/api/evolucion?periodo=MAX").get_json()["precio"] is None
