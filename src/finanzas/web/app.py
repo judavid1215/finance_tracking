@@ -10,6 +10,8 @@
 - POST /api/operaciones  añade una compra o venta; DELETE /api/operaciones/<tipo>/<id> la borra
   PUT /api/operaciones/<tipo>/<id>  edita fecha, participaciones, precio y comisión
 - POST /api/grupos  (JSON: nombre) crea un grupo; DELETE /api/grupos/<id> lo borra si está vacío (con ?con_operaciones=1, también sus operaciones)
+- POST /api/instrumentos  (JSON: nombre, tipo, divisa, identificador, ticker_yahoo) crea un instrumento
+  o reutiliza el que ya tenga ese identificador
 - DELETE /api/instrumentos/<id>  borra el instrumento con todas sus operaciones y precios
 - POST /api/instrumentos/<id>/mover  (JSON: origen, destino = ids de grupo) pasa todas sus operaciones
   del grupo de origen al de destino (si el destino ya lo tiene, se suman)
@@ -403,6 +405,42 @@ def crear_app(
         if not existia:
             abort(404, "No existe ese grupo")
         return "", 204
+
+    @app.post("/api/instrumentos")
+    def crear_instrumento():
+        """JSON: nombre, tipo (Fondo|ETF|Accion|Cripto|Plan_pensiones), divisa, identificador
+        (ISIN, ticker o código DGS según el tipo), ticker_yahoo (opcional). Si ya hay un
+        instrumento con ese identificador se reutiliza (y se le pone el ticker de Yahoo, si se
+        da). Responde 201 si lo crea y 200 si reutiliza uno."""
+        d = request.get_json(silent=True) or {}
+        nombre = str(d.get("nombre") or "").strip()
+        ident = str(d.get("identificador") or "").strip().upper()
+        ticker = str(d.get("ticker_yahoo") or "").strip().upper() or None
+        conn = abrir()
+        try:
+            existente = next((i for i in instrumentos.listar(conn) if ident and i["identificador"] == ident), None)
+            try:
+                if existente:
+                    if ticker:
+                        instrumentos.asignar_ticker_yahoo(conn, existente["id"], ticker)
+                    inst, creado = existente, False
+                else:
+                    if not nombre:
+                        raise ValueError("Falta el nombre")
+                    id_ = instrumentos.anadir(
+                        conn, nombre, str(d.get("tipo") or ""), str(d.get("divisa") or "").strip().upper(),
+                        ident, ticker,
+                    )
+                    inst, creado = instrumentos.obtener(conn, id_), True
+            except sqlite3.IntegrityError:  # tipo o divisa que la base no admite
+                abort(422, "Tipo o divisa no válidos")
+            except ValueError as e:  # falta el identificador o el nombre, o ya existe
+                abort(422, str(e))
+            resp = {"id": inst["id"], "nombre": inst["nombre"], "divisa": inst["divisa"],
+                    "tipo": inst["tipo"], "creado": creado}
+        finally:
+            conn.close()
+        return jsonify(resp), 201 if creado else 200
 
     @app.delete("/api/instrumentos/<int:instrumento_id>")
     def borrar_instrumento(instrumento_id):

@@ -180,6 +180,20 @@ def test_historico_rechaza_planes(conn):
         yahoo.descargar_historico(conn, plan)
 
 
+def test_plan_con_ticker_rellena_el_pasado_aunque_haya_precios_recientes(conn, monkeypatch):
+    monkeypatch.setattr(yahoo.yf, "Ticker", FakeHistorico)
+    plan = instrumentos.anadir(
+        conn, "Plan", "plan_pensiones", "EUR", "N5396", ticker_yahoo="0P0001LIG7.F"
+    )
+    compras.anadir(conn, plan, date(2026, 1, 2), "1", "10")
+    precios.anadir(conn, plan, date(2026, 1, 7), Decimal("12.5"))  # lo que guardó Quefondos
+    yahoo.descargar_historico(conn, plan, date(2026, 1, 9))
+    fechas = [
+        r[0] for r in conn.execute("SELECT fecha FROM precios WHERE instrumento_id=? ORDER BY 1", (plan,))
+    ]
+    assert fechas == ["2026-01-02", "2026-01-05", "2026-01-07"]
+
+
 class FakeFiltrado(FakeHistorico):
     """Como FakeHistorico, pero solo devuelve lo posterior o igual a `start`, y cuenta llamadas."""
 

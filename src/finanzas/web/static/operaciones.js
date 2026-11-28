@@ -1,7 +1,7 @@
 "use strict";
 // Pestaña Operaciones: navegación Grupos > Tipo de instrumento > Instrumentos > Operaciones con los datos reales
 // (GET /api/operaciones). Añadir, editar y borrar operaciones guardan de verdad (POST/PUT/DELETE);
-// importar CSV y mover un instrumento de grupo también guardan; crear instrumento sigue siendo maqueta: abre su diálogo pero no guarda nada.
+// importar CSV, mover un instrumento de grupo y crear un instrumento también guardan.
 (() => {
   const $ = (id) => document.getElementById(id);
 
@@ -26,12 +26,15 @@
   ];
   const nombreTipo = (clave) => (TIPOS.find(([c]) => c === clave) || [clave, clave])[1];
 
+  // Instrumentos creados desde esta pantalla en cada grupo, [{grupo, inst}]. El servidor solo
+  // coloca un instrumento en un grupo cuando tiene operaciones en él: hasta la primera compra
+  // se mantiene aquí para poder abrirlo y añadirla (si recargas la página, desaparece del grupo).
+  const creados = [];
+
   // De la respuesta del servidor a lo que pinta la lista: [tipo, fecha, participaciones, importe, id, detalle]
   function preparaDatos(r) {
-    return r.grupos.map((g) => ({
-      id: g.id,
-      nombre: g.nombre,
-      instrumentos: g.instrumentos.map((x) => ({
+    return r.grupos.map((g) => {
+      const instrumentos = g.instrumentos.map((x) => ({
         id: x.id,
         nombre: x.nombre,
         divisa: x.divisa,
@@ -46,8 +49,13 @@
             (o.comision ? ` · comisión ${dinero(o.comision, x.divisa)}` : ""),
           o, // datos tal cual, para rellenar el diálogo de editar
         ]),
-      })),
-    }));
+      }));
+      for (const c of creados) {
+        if (c.grupo === g.id && !instrumentos.some((x) => x.id === c.inst.id)) instrumentos.push({ ...c.inst, ops: [] });
+      }
+      instrumentos.sort((a, b) => a.nombre.toLowerCase().localeCompare(b.nombre.toLowerCase()));
+      return { id: g.id, nombre: g.nombre, instrumentos };
+    });
   }
 
   async function enviar(url, opciones) {
@@ -210,6 +218,11 @@
       error("error-grupo", "");
     } else if (id === "d-instrumento") {
       $("ctx-instrumento").textContent = `Grupo: ${grupo().nombre}`;
+      for (const c of ["inst-nombre", "inst-ident", "inst-ticker"]) $(c).value = "";
+      $("inst-tipo").value = nav.t || "Fondo"; // si estás dentro de un tipo, ese tipo
+      $("inst-divisa").value = "EUR";
+      etiquetaIdentificador();
+      error("error-instrumento", "");
     } else if (id === "d-csv") {
       $("ctx-csv").textContent = `Grupo: ${grupo().nombre}`;
       csv = null;
@@ -270,6 +283,49 @@
     if (!b) return;
     preparar(b.dataset.abrir);
     $(b.dataset.abrir).showModal();
+  });
+
+  // El identificador cambia según el tipo: ISIN (fondo, ETF), ticker (acción, cripto) o código DGS (plan)
+  const IDENTIFICADOR = { Fondo: "ISIN", ETF: "ISIN", Accion: "Ticker", Cripto: "Ticker (opcional)", Plan_pensiones: "Código DGS (ej. N5396)" };
+  function etiquetaIdentificador() {
+    $("inst-etiqueta-id").textContent = IDENTIFICADOR[$("inst-tipo").value] || "Identificador";
+  }
+  $("inst-tipo").addEventListener("change", etiquetaIdentificador);
+
+  // Crear instrumento (o reutilizar el que tenga ese identificador) y abrirlo para añadirle operaciones;
+  // si el servidor lo rechaza el diálogo sigue abierto
+  $("crear-instrumento").addEventListener("click", async (e) => {
+    e.preventDefault();
+    if (!$("d-instrumento").querySelector("form").reportValidity()) return;
+    try {
+      const r = await fetch("/api/instrumentos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nombre: $("inst-nombre").value,
+          tipo: $("inst-tipo").value,
+          divisa: $("inst-divisa").value,
+          identificador: $("inst-ident").value,
+          ticker_yahoo: $("inst-ticker").value,
+        }),
+      });
+      if (!r.ok) {
+        const html = new DOMParser().parseFromString(await r.text(), "text/html");
+        throw new Error(html.querySelector("p")?.textContent.trim() || r.statusText);
+      }
+      const inst = await r.json();
+      const g = grupo().id;
+      if (!creados.some((c) => c.grupo === g && c.inst.id === inst.id)) {
+        creados.push({ grupo: g, inst: { id: inst.id, nombre: inst.nombre, divisa: inst.divisa, tipo: inst.tipo } });
+      }
+      $("d-instrumento").close();
+      nav.t = inst.tipo;
+      await recargar();
+      nav.i = grupo().instrumentos.findIndex((x) => x.id === inst.id); // lo deja abierto
+      pintar();
+    } catch (err) {
+      error("error-instrumento", err.message);
+    }
   });
 
   // Crear grupo; si el servidor lo rechaza (nombre vacío o repetido) el diálogo sigue abierto

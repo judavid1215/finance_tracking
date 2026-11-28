@@ -93,10 +93,11 @@ def descargar_historicos(conn: sqlite3.Connection) -> list[dict]:
     """Descarga el histórico diario que falta (la primera vez desde la primera compra, luego
     solo los días nuevos) de cada fondo, ETF, acción y cripto con compras. Sigue si uno falla.
     Cada fila lleva "nombre" y "estado": "ok" (con "desde", "hasta" y "dias" nuevos; 0 si ya
-    estaba al día) o "error" (con "mensaje"). Los planes de pensiones no entran."""
+    estaba al día) o "error" (con "mensaje"). Los planes de pensiones solo entran si tienen
+    ticker de Yahoo (ver `yahoo.tiene_historico`); su valor de cada día lo guarda Quefondos."""
     filas = []
     for inst in instrumentos.listar(conn):
-        if inst["id_tipo"] not in yahoo.TIPOS_ID:
+        if not yahoo.tiene_historico(inst):
             continue
         tiene_compras = conn.execute(
             "SELECT 1 FROM compras WHERE instrumento_id = ? LIMIT 1", (inst["id"],)

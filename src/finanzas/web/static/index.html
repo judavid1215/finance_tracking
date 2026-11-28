@@ -47,7 +47,7 @@
 
   <!-- ===== Operaciones: datos reales en solo lectura ===== -->
   <main id="s-operaciones" hidden>
-    <p class="aviso-diseno">Datos reales. Añadir, editar y borrar compras y ventas funciona; importar CSV y mover instrumentos de grupo también; crear instrumentos aún es maqueta.</p>
+    <p class="aviso-diseno">Datos reales. Añadir, editar y borrar compras y ventas funciona; importar CSV, mover instrumentos de grupo y crear instrumentos también.</p>
     <div id="migas" class="migas" role="navigation" aria-label="Ubicación"></div>
     <div id="acciones-ops" class="acciones"></div>
 
@@ -120,21 +120,24 @@
     <form method="dialog" class="modal">
       <h2>Nuevo instrumento</h2>
       <p class="contexto" id="ctx-instrumento"></p>
-      <label class="campo">Nombre <input type="text"></label>
+      <label class="campo">Nombre <input type="text" id="inst-nombre" required></label>
       <div class="fila">
         <label class="campo">Tipo
-          <select><option>Fondo</option><option>ETF</option><option>Acción</option><option>Cripto</option><option>Plan de pensiones</option></select>
+          <select id="inst-tipo">
+            <option value="Fondo">Fondo</option><option value="ETF">ETF</option><option value="Accion">Acción</option><option value="Cripto">Cripto</option><option value="Plan_pensiones">Plan de pensiones</option>
+          </select>
         </label>
-        <label class="campo">Divisa <input type="text" value="EUR" maxlength="3"></label>
+        <label class="campo">Divisa <input type="text" id="inst-divisa" value="EUR" maxlength="3" required></label>
       </div>
       <div class="fila">
-        <label class="campo">ISIN <input type="text"></label>
-        <label class="campo">Ticker Yahoo <input type="text" placeholder="opcional"></label>
+        <label class="campo"><span id="inst-etiqueta-id">ISIN</span> <input type="text" id="inst-ident"></label>
+        <label class="campo">Ticker Yahoo <input type="text" id="inst-ticker" placeholder="opcional"></label>
       </div>
-      <p class="nota">Si el ISIN ya existe, se reutiliza ese instrumento.</p>
+      <p class="nota">Si el identificador ya existe, se reutiliza ese instrumento.</p>
+      <p class="mensaje" id="error-instrumento" hidden></p>
       <div class="pie">
         <button value="cancelar">Cancelar</button>
-        <button class="primario" value="ok">Crear</button>
+        <button class="primario" value="ok" id="crear-instrumento">Crear</button>
       </div>
     </form>
   </dialog>

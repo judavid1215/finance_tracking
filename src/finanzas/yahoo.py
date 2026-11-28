@@ -20,6 +20,13 @@ def simbolo(inst: sqlite3.Row) -> str:
     return inst["ticker_yahoo"] or inst["identificador"]
 
 
+def tiene_historico(inst: sqlite3.Row) -> bool:
+    """Si el histórico diario de este instrumento se puede bajar de Yahoo. Un plan de pensiones
+    no tiene ISIN, pero Yahoo lo publica con el código de Morningstar (ej. `0P0001LIG7.F`):
+    con ese `ticker_yahoo` se baja su valor liquidativo diario (el mismo que da Quefondos)."""
+    return inst["id_tipo"] in TIPOS_ID or (inst["id_tipo"] == "DGS" and bool(inst["ticker_yahoo"]))
+
+
 def leer_precio(simbolo: str) -> tuple[date, Decimal, str]:
     """Devuelve (fecha, último cierre, divisa) del ISIN o ticker dado.
 
@@ -137,8 +144,11 @@ def descargar_historico(
     """
     hoy = hoy or date.today()
     inst = instrumentos.obtener(conn, instrumento_id)
-    if inst is None or inst["id_tipo"] not in TIPOS_ID:
-        raise ValueError("Solo se descarga de un fondo, ETF, acción o cripto con identificador")
+    if inst is None or not tiene_historico(inst):
+        raise ValueError(
+            "Solo se descarga de un fondo, ETF, acción o cripto con identificador "
+            "(o un plan de pensiones con ticker de Yahoo)"
+        )
     fila = conn.execute(
         "SELECT MIN(fecha) AS primera FROM compras WHERE instrumento_id = ?", (instrumento_id,)
     ).fetchone()

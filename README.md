@@ -78,6 +78,11 @@ Hay dos tipos de precio:
 - **yfinance** es gratis y no oficial; Yahoo puede cambiar o limitar el acceso. Si Yahoo da el
   precio en otra divisa que la del instrumento (un ETF que cotiza en USD en esa bolsa), no se
   guarda y se avisa.
+- **Histórico de un plan de pensiones**: Quefondos solo da el valor de hoy (su gráfico es mensual).
+  Yahoo publica los planes con el código de Morningstar (MyInvestor Indexado Global PP =
+  `0P0001LIG7.F`): ponlo como ticker de Yahoo del plan y el histórico diario se baja solo desde
+  la primera compra (coincide con el valor oficial de Quefondos); el valor de cada día sigue
+  entrando por Quefondos.
 - **Quefondos** no tiene API: se lee el valor liquidativo de su página con una expresión
   regular. Si cambian la web, saldrá un error claro y habrá que ajustar `quefondos.py`.
 - **Morningstar** (`morningstar.py`): para fondos y ETF con ISIN se consulta también el

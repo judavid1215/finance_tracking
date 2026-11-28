@@ -267,6 +267,41 @@ def test_crear_y_borrar_grupo(cliente):
     assert cliente.delete(f"/api/grupos/{nuevo}").status_code == 404
 
 
+def test_crear_instrumento_plan_de_pensiones(cliente):
+    r = cliente.post(
+        "/api/instrumentos",
+        json={"nombre": "Plan", "tipo": "Plan_pensiones", "divisa": "eur",
+              "identificador": "n5396", "ticker_yahoo": "0p0001lig7.f"},
+    )
+    assert r.status_code == 201
+    d = r.get_json()
+    assert (d["nombre"], d["tipo"], d["divisa"], d["creado"]) == ("Plan", "Plan_pensiones", "EUR", True)
+    # mismo código DGS: se reutiliza, no se duplica
+    r2 = cliente.post("/api/instrumentos", json={"nombre": "Otro", "tipo": "Plan_pensiones",
+                                                  "divisa": "EUR", "identificador": "N5396"})
+    assert r2.status_code == 200 and r2.get_json()["id"] == d["id"] and not r2.get_json()["creado"]
+
+
+def test_reutilizar_instrumento_le_pone_el_ticker_de_yahoo(cliente, tmp_path):
+    d = cliente.post("/api/instrumentos", json={"nombre": "Plan", "tipo": "Plan_pensiones",
+                                                "divisa": "EUR", "identificador": "N5396"}).get_json()
+    cliente.post("/api/instrumentos", json={"nombre": "", "tipo": "Plan_pensiones", "divisa": "EUR",
+                                            "identificador": "N5396", "ticker_yahoo": "0P0001LIG7.F"})
+    conn = db.conectar(str(tmp_path / "t.sqlite3"))
+    try:
+        assert instrumentos.obtener(conn, d["id"])["ticker_yahoo"] == "0P0001LIG7.F"
+    finally:
+        conn.close()
+
+
+def test_crear_instrumento_datos_invalidos(cliente):
+    base = {"nombre": "X", "tipo": "Fondo", "divisa": "EUR", "identificador": "IE00B5BMR087"}
+    assert cliente.post("/api/instrumentos", json={**base, "nombre": " "}).status_code == 422
+    assert cliente.post("/api/instrumentos", json={**base, "identificador": ""}).status_code == 422
+    assert cliente.post("/api/instrumentos", json={**base, "tipo": "Cosa"}).status_code == 422
+    assert cliente.post("/api/instrumentos", json={**base, "divisa": "EURO"}).status_code == 422
+
+
 def test_borrar_grupo_con_operaciones(cliente):
     grupo, inst = _ids(cliente)
     assert cliente.delete(f"/api/grupos/{grupo}").status_code == 422
