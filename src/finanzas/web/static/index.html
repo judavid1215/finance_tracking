@@ -77,7 +77,7 @@
       <p class="total-op" id="total-op" aria-live="polite" hidden></p>
       <p class="mensaje" id="error-anadir" hidden></p>
       <div class="pie">
-        <button value="cancelar">Cancelar</button>
+        <button value="cancelar" formnovalidate>Cancelar</button>
         <button class="primario" value="ok" id="guardar-op">Guardar</button>
       </div>
     </form>
@@ -110,7 +110,7 @@
       <label class="campo">Nombre <input type="text" id="grupo-nombre" required></label>
       <p class="mensaje" id="error-grupo" hidden></p>
       <div class="pie">
-        <button value="cancelar">Cancelar</button>
+        <button value="cancelar" formnovalidate>Cancelar</button>
         <button class="primario" value="ok" id="crear-grupo">Crear</button>
       </div>
     </form>
@@ -136,7 +136,7 @@
       <p class="nota">Si el identificador ya existe, se reutiliza ese instrumento.</p>
       <p class="mensaje" id="error-instrumento" hidden></p>
       <div class="pie">
-        <button value="cancelar">Cancelar</button>
+        <button value="cancelar" formnovalidate>Cancelar</button>
         <button class="primario" value="ok" id="crear-instrumento">Crear</button>
       </div>
     </form>
@@ -150,7 +150,7 @@
       <p class="nota">Esta acción no se puede deshacer.</p>
       <p class="mensaje" id="error-borrar" hidden></p>
       <div class="pie">
-        <button value="cancelar">Cancelar</button>
+        <button value="cancelar" formnovalidate>Cancelar</button>
         <button class="peligro-lleno" value="ok" id="confirmar-borrar">Borrar</button>
       </div>
     </form>
@@ -164,7 +164,7 @@
       <p class="nota" id="nota-mover"></p>
       <p class="mensaje" id="error-mover" hidden></p>
       <div class="pie">
-        <button value="cancelar">Cancelar</button>
+        <button value="cancelar" formnovalidate>Cancelar</button>
         <button class="primario" value="ok" id="confirmar-mover">Mover</button>
       </div>
     </form>
@@ -202,7 +202,7 @@
 
       <p class="mensaje" id="error-csv" hidden></p>
       <div class="pie">
-        <button value="cancelar" id="csv-cancelar">Cancelar</button>
+        <button value="cancelar" formnovalidate id="csv-cancelar">Cancelar</button>
         <button type="button" id="csv-atras" hidden>Atrás</button>
         <button type="button" class="primario" id="csv-sig" disabled>Siguiente</button>
       </div>
