@@ -263,12 +263,3 @@ def aportaciones(
             }
         )
     return resultado
-
-
-def mensual(filas: list[dict]) -> list[dict]:
-    """Resumen de una serie diaria: el último día de cada mes con datos (el último mes puede
-    estar a medias, y entonces es el último día disponible)."""
-    ultimos: dict[tuple[int, int], dict] = {}
-    for f in filas:
-        ultimos[(f["fecha"].year, f["fecha"].month)] = f
-    return list(ultimos.values())

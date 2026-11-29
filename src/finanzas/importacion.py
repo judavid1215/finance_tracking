@@ -1,8 +1,6 @@
 """Importa a la base las órdenes de compra de los CSV "Órdenes" de MyInvestor.
 
-Uso:
-    from finanzas.importacion import importar_csv
-    importar_csv("Fidelity MSCI World", "IE00BYX5NX33", "EUR", r"C:\ruta\fichero.csv")
+Se usa desde la web (importar CSV).
 Un fondo por llamada.
 
 Columnas del CSV: Fecha de la orden; ISIN; Importe estimado ("105 EUR"); Nº de participaciones
@@ -21,9 +19,7 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
-from finanzas import compras, db, grupos, instrumentos
-
-RUTA_DB = Path(__file__).resolve().parents[2] / "data" / "finanzas.sqlite3"
+from finanzas import compras, grupos, instrumentos
 
 CABECERA = ["Fecha de la orden", "ISIN", "Importe estimado", "Nº de participaciones", "Estado"]
 IGNORADOS = {"En curso", "Rechazada"}  # órdenes sin participaciones asignadas
@@ -263,39 +259,3 @@ def resumen(plan: dict) -> str:
     if plan["ignoradas"]:
         texto += f", {plan['ignoradas']} orden(es) en curso o rechazadas ignoradas"
     return texto
-
-
-def importar_csv(
-    nombre: str,
-    isin: str,
-    divisa: str,
-    ruta: str | Path,
-    grupo: str = grupos.GRUPO_POR_DEFECTO,
-    ruta_db: str | Path = RUTA_DB,
-    ticker_yahoo: str | None = None,
-) -> dict | None:
-    """Importa un CSV de órdenes de MyInvestor como un fondo, imprime un resumen y devuelve el plan.
-
-    `grupo` es el grupo (Personal, Pension...) al que van las compras; si no existe, se crea. Un
-    mismo fondo se puede importar en varios grupos.
-    Si el fondo ya tiene compras en ese grupo, avisa, no hace nada y devuelve None (así se puede
-    repetir una serie de llamadas sin que se pare). Con cualquier otro problema lanza ValueError
-    sin escribir nada: ISIN, nombre o divisa no válidos o distintos de los del CSV, CSV mal
-    formado...
-    `ruta_db` es la base de datos a usar. `ticker_yahoo` (opcional, ej. "0P00009PQ4.F") es el
-    símbolo con el que se buscan precios e histórico en Yahoo cuando el ISIN no da datos; el
-    fondo se guarda siempre con su ISIN como identificador.
-    """
-    conn = db.conectar(ruta_db)
-    try:
-        plan = importar(conn, Path(ruta), isin, nombre, divisa, ticker_yahoo, grupo)
-    except FondoYaImportado as e:
-        print(f"AVISO: {e}. No se importa de nuevo.")
-        return None
-    finally:
-        conn.close()
-    print(resumen(plan))
-    if plan["grupo_creado"]:
-        print(f"Se ha creado el grupo '{plan['grupo']}'.")
-    print("Hecho.")
-    return plan

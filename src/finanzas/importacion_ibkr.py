@@ -1,9 +1,6 @@
 """Importa las operaciones de acciones de Interactive Brokers desde una Flex Query en CSV.
 
-Uso:
-    from finanzas.importacion_ibkr import importar_csv
-    importar_csv(r"C:\\ruta\\IBKR_trade.csv", grupo="Interactive Brokers",
-                 tickers_yahoo={"IBE": "IBE.MC"})
+Se usa desde la web (importar CSV).
 
 El CSV es el de la Flex Query "Trades" (con o sin las líneas BOF/BOA/BOS/EOS/EOA/EOF). Columnas
 usadas: CurrencyPrimary, AssetClass, Symbol, Description, TradeID, TradeDate, Quantity,
@@ -29,9 +26,8 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
-from finanzas import compras, db, grupos, instrumentos, ventas
+from finanzas import compras, grupos, instrumentos, ventas
 
-RUTA_DB = Path(__file__).resolve().parents[2] / "data" / "finanzas.sqlite3"
 DECIMALES = Decimal("0.00000001")  # el máximo que admiten participaciones y precio
 
 COLUMNAS = [
@@ -372,28 +368,3 @@ def a_json(plan: dict) -> dict:
         "ignoradas": sum(ig.values()),
         "nota": ("Se ignoran: " + ", ".join(partes) + ".") if partes else "",
     }
-
-
-def importar_csv(
-    ruta: str | Path,
-    grupo: str,
-    ruta_db: str | Path = RUTA_DB,
-    tickers_yahoo: dict[str, str] | None = None,
-    solo_ver: bool = False,
-) -> dict:
-    """Importa el CSV de la Flex Query, imprime un resumen y devuelve el plan.
-
-    `grupo` es obligatorio: el grupo al que van las operaciones (se crea si no existe). `tickers_yahoo`
-    ({"IBE": "IBE.MC"}) fija el símbolo de Yahoo de los instrumentos nuevos. Con `solo_ver` no
-    se escribe nada. Lanza ValueError sin escribir nada si el CSV tiene algún problema.
-    """
-    conn = db.conectar(ruta_db)
-    try:
-        plan = preparar(conn, Path(ruta), grupo, tickers_yahoo)
-        if not solo_ver:
-            aplicar(conn, plan)
-    finally:
-        conn.close()
-    print(resumen(plan))
-    print("Hecho." if not solo_ver else "Solo revisado: no se ha escrito nada.")
-    return plan

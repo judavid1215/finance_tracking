@@ -157,37 +157,6 @@ def test_cabecera_incorrecta_o_sin_ordenes_finalizadas(tmp_path):
         importacion.leer_csv(escribir(tmp_path, [ORDENES[0], ORDENES[2]]))
 
 
-def test_importar_csv_abre_la_base_escribe_y_devuelve_el_plan(tmp_path, capsys):
-    ruta_db = tmp_path / "otra.sqlite3"
-    plan = importacion.importar_csv(NOMBRE, ISIN, "EUR", escribir(tmp_path), ruta_db=ruta_db)
-    salida = capsys.readouterr().out
-    assert len(plan["compras"]) == 3 and "Hecho." in salida
-    assert "2 orden(es) en curso o rechazadas ignoradas" in salida
-    conn = db.conectar(ruta_db)
-    assert len(compras.listar(conn)) == 3
-    conn.close()
-
-
-def test_importar_csv_con_error_no_escribe(tmp_path):
-    ruta_db = tmp_path / "otra.sqlite3"
-    with pytest.raises(ValueError, match="ISIN no válido"):
-        importacion.importar_csv(NOMBRE, "XX", "EUR", escribir(tmp_path), ruta_db=ruta_db)
-    conn = db.conectar(ruta_db)
-    assert instrumentos.listar(conn) == []
-    conn.close()
-
-
-def test_importar_csv_con_fondo_ya_importado_avisa_y_sigue(tmp_path, capsys):
-    ruta_db = tmp_path / "otra.sqlite3"
-    ruta = escribir(tmp_path)
-    importacion.importar_csv(NOMBRE, ISIN, "EUR", ruta, ruta_db=ruta_db)
-    assert importacion.importar_csv(NOMBRE, ISIN, "EUR", ruta, ruta_db=ruta_db) is None
-    assert "AVISO" in capsys.readouterr().out
-    conn = db.conectar(ruta_db)
-    assert len(compras.listar(conn)) == 3  # no se duplicó
-    conn.close()
-
-
 def test_ticker_yahoo_se_guarda_en_el_instrumento_nuevo_y_en_el_existente(conn, tmp_path):
     importar(conn, escribir(tmp_path), ticker_yahoo="0p00009pq4.f")
     assert instrumentos.listar(conn)[0]["ticker_yahoo"] == "0P00009PQ4.F"
@@ -245,12 +214,3 @@ def test_si_falla_al_escribir_no_deja_ni_el_grupo_nuevo(conn, tmp_path, monkeypa
         importar(conn, ruta, grupo="Pension")
     assert grupos.obtener_por_nombre(conn, "Pension") is None
     assert len(compras.listar(conn)) == 3  # lo del otro grupo sigue intacto
-
-
-def test_importar_csv_con_grupo(tmp_path, capsys):
-    ruta_db = tmp_path / "otra.sqlite3"
-    importacion.importar_csv(
-        NOMBRE, ISIN, "EUR", escribir(tmp_path), grupo="Pension", ruta_db=ruta_db
-    )
-    salida = capsys.readouterr().out
-    assert "[Pension]" in salida and "Se ha creado el grupo 'Pension'" in salida

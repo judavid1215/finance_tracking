@@ -26,7 +26,6 @@ def test_la_comision_de_red_resta_de_la_posicion_sin_cambiar_el_coste_medio(conn
     assert pos["invertido"] / pos["participaciones"] == Decimal("50000")
     [e] = envios_red.listar(conn)
     assert e["recibido"] == Decimal("0.0099") and e["instrumento"] == "Bitcoin"
-    assert envios_red.total_comisiones(conn) == Decimal("0.0001")
 
 
 def test_comision_cero_no_cambia_la_posicion(conn, btc):

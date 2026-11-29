@@ -142,19 +142,3 @@ def test_ultimo_dia_coincide_con_total(conn):
     assert (f["invertido"], f["valor"]) == (t["invertido"], t["valor"])
 
 
-def test_mensual(conn):
-    id_ = _btc(conn)
-    compras.anadir(conn, id_, date(2026, 1, 1), "1", "10")
-    for d in (
-        date(2026, 1, 1),
-        date(2026, 1, 30),
-        date(2026, 2, 2),
-        date(2026, 2, 27),
-        date(2026, 3, 2),
-    ):
-        precios.anadir(conn, id_, d, "10")
-    assert [f["fecha"] for f in evolucion.mensual(evolucion.serie(conn))] == [
-        date(2026, 1, 30),
-        date(2026, 2, 27),
-        date(2026, 3, 2),
-    ]

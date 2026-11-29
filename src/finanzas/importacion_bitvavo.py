@@ -1,8 +1,6 @@
 """Importa el historial de transacciones de Bitvavo (CSV) a un instrumento Bitcoin.
 
-Uso:
-    from finanzas.importacion_bitvavo import importar_csv
-    importar_csv(r"C:\\ruta\\bitvavo historial.csv", grupo="Cartera inversiones")
+Se usa desde la web (importar CSV).
 
 Columnas usadas: Date, Time, Type, Currency, Amount, Quote Price, Received / Paid Currency,
 Received / Paid Amount, Fee currency, Fee amount, Status, Address.
@@ -26,9 +24,8 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
-from finanzas import compras, db, envios_red, grupos, instrumentos
+from finanzas import compras, envios_red, grupos, instrumentos
 
-RUTA_DB = Path(__file__).resolve().parents[2] / "data" / "finanzas.sqlite3"
 NOMBRE = "Bitcoin"
 IDENTIFICADOR = "BTC-EUR"
 DECIMALES = Decimal("0.00000001")  # el máximo que admiten participaciones, precio y comisión
@@ -302,26 +299,3 @@ def a_json(plan: dict) -> dict:
         "ignoradas": plan["ignoradas"],
         "nota": " ".join(notas),
     }
-
-
-def importar_csv(
-    ruta: str | Path,
-    grupo: str,
-    ruta_db: str | Path = RUTA_DB,
-    solo_ver: bool = False,
-) -> dict:
-    """Importa el CSV de Bitvavo, imprime un resumen y devuelve el plan.
-
-    `grupo` es obligatorio: el grupo al que van las operaciones (se crea si no existe).
-    Con `solo_ver` no se escribe nada. Lanza ValueError sin escribir nada si el CSV tiene algún problema.
-    """
-    conn = db.conectar(ruta_db)
-    try:
-        plan = preparar(conn, Path(ruta), grupo)
-        if not solo_ver:
-            aplicar(conn, plan)
-    finally:
-        conn.close()
-    print(resumen(plan))
-    print("Hecho." if not solo_ver else "Solo revisado: no se ha escrito nada.")
-    return plan

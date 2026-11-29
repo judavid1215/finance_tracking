@@ -89,8 +89,3 @@ def listar(
         {"i": instrumento_id, "g": grupo_id},
     ).fetchall()
     return [_a_dict(f) for f in filas]
-
-
-def total_comisiones(conn: sqlite3.Connection, instrumento_id: int | None = None) -> Decimal:
-    """Suma de las comisiones de red pagadas (en la unidad del instrumento)."""
-    return sum((e["comision"] for e in listar(conn, instrumento_id)), Decimal(0))
