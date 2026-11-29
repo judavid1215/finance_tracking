@@ -5,15 +5,19 @@
   const $ = (id) => document.getElementById(id);
   let grafico = null;
   let datos = null;
+  let idActual = null;
   let vista = "valor";
   let peticion = 0; // ignora respuestas que llegan tarde (se abrió otra aportación mientras tanto)
 
-  function formato(divisa, decimales) {
+  // Importes (se ocultan en modo privado); con visible=true, un precio, que se ve siempre
+  function formato(divisa, decimales, visible = false) {
+    let f;
     try {
-      return new Intl.NumberFormat("es-ES", { style: "currency", currency: divisa, maximumFractionDigits: decimales });
+      f = new Intl.NumberFormat("es-ES", { style: "currency", currency: divisa, maximumFractionDigits: decimales });
     } catch (e) {
-      return new Intl.NumberFormat("es-ES", { maximumFractionDigits: decimales }); // divisa que Intl no conoce
+      f = new Intl.NumberFormat("es-ES", { maximumFractionDigits: decimales }); // divisa que Intl no conoce
     }
+    return visible ? f : ocultable(f);
   }
 
   function pintarResumen(r, dinero) {
@@ -22,7 +26,7 @@
       ...[
         ["Aportado", dinero.format(r.aportado), ""],
         ["Valor hoy", dinero.format(r.resumen.valor), ""],
-        ["Ganancia", (r.resumen.ganancia > 0 ? "+" : "") + dinero.format(r.resumen.ganancia), sube ? "sube" : "baja"],
+        ["Ganancia", (r.resumen.ganancia > 0 && !estado.privado ? "+" : "") + dinero.format(r.resumen.ganancia), sube ? "sube" : "baja"],
         ["Rentabilidad", pct.format(r.resumen.rentabilidad), sube ? "sube" : "baja"],
       ].map(([titulo, valor, clase]) => {
         const d = document.createElement("div");
@@ -84,14 +88,14 @@
               label: formatoTooltip,
               afterBody: (items) => {
                 const p = r.puntos[items[0].dataIndex];
-                return [`Ganancia: ${(p.ganancia > 0 ? "+" : "") + dinero.format(p.ganancia)}`];
+                return [`Ganancia: ${(p.ganancia > 0 && !estado.privado ? "+" : "") + dinero.format(p.ganancia)}`];
               },
             },
           },
         },
         scales: {
           x: { ticks: { ...eje, maxTicksLimit: 5, maxRotation: 0, callback: function (v) { return fechaCorta.format(aFecha(this.getLabelForValue(v))); } }, grid: { display: false } },
-          y: { ticks: { ...eje, maxTicksLimit: 6, callback: formatoY }, grid: { color: css("--rejilla") } },
+          y: { ticks: { ...eje, display: !(estado.privado && vista === "valor"), maxTicksLimit: 6, callback: formatoY }, grid: { color: css("--rejilla") } },
         },
       },
     });
@@ -121,17 +125,25 @@
     }
     if (esta !== peticion) return;
     datos = r;
-    const dinero = formato(r.divisa, 2);
+    idActual = id;
+    $("ap-mensaje").hidden = true;
+    pintarTodo();
+  }
+
+  // Todo lo que depende de los datos cargados (se repite al cambiar el modo privado)
+  function pintarTodo() {
+    const r = datos, id = idActual;
+    const dinero = formato(r.divisa, 2), precio = formato(r.divisa, 2, true);
     $("ap-titulo").textContent = r.instrumento;
     $("ap-contexto").textContent =
-      `${r.grupo} · compra del ${fechaLarga.format(aFecha(r.fecha))} · ${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 }).format(r.participaciones)} part. a ${dinero.format(r.precio)}` +
+      `${r.grupo} · compra del ${fechaLarga.format(aFecha(r.fecha))} · ${ocultable(new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 })).format(r.participaciones)} part. a ${precio.format(r.precio)}` +
       (r.comision ? ` (+${dinero.format(r.comision)} de comisión)` : "");
-    $("ap-mensaje").hidden = true;
     pintarSelector(r, id, dinero);
     pintarResumen(r, dinero);
     marcarVista();
     pintarGrafico();
   }
+  window.addEventListener("privacidad", () => { if (datos) pintarTodo(); });
 
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-aportacion]");

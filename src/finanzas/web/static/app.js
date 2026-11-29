@@ -2,7 +2,11 @@
 
 const ETIQUETAS_PERIODO = { "1D": "Día", "1S": "1S", "1M": "1M", "1A": "1A", YTD: "YTD", MAX: "Máx" };
 
-const estado = { periodo: "1M", vista: "valor", grupo: "todos", instrumento: "todos", tema: "auto", ocultas: [] };
+const estado = { periodo: "1M", vista: "valor", grupo: "todos", instrumento: "todos", tema: "auto", ocultas: [], privado: false };
+// Modo privado: oculta importes y participaciones en toda la app (los precios y los % se ven).
+const OCULTO = "•••••";
+// Envuelve un formateador de importes: con el modo privado activo devuelve OCULTO en vez del número.
+const ocultable = (fmt) => ({ format: (n) => (estado.privado ? OCULTO : fmt.format(n)) });
 const TEMAS = { auto: ["◐", "Tema: automático"], claro: ["☀", "Tema: claro"], oscuro: ["☾", "Tema: oscuro"] };
 let grafico = null;
 let ultimosDatos = null;
@@ -14,8 +18,8 @@ const $ = (id) => document.getElementById(id);
 // (Los nombres "euros" son históricos: ahora dependen de fijarDivisa.)
 let euros, eurosFino;
 function fijarDivisa(divisa) {
-  euros = new Intl.NumberFormat("es-ES", { style: "currency", currency: divisa, maximumFractionDigits: 0 });
-  eurosFino = new Intl.NumberFormat("es-ES", { style: "currency", currency: divisa, maximumFractionDigits: 2 });
+  euros = ocultable(new Intl.NumberFormat("es-ES", { style: "currency", currency: divisa, maximumFractionDigits: 0 }));
+  eurosFino = ocultable(new Intl.NumberFormat("es-ES", { style: "currency", currency: divisa, maximumFractionDigits: 2 }));
 }
 fijarDivisa("EUR");
 const pct = new Intl.NumberFormat("es-ES", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
@@ -29,7 +33,7 @@ const esDia = () => ultimosDatos && ultimosDatos.periodo === "1D"; // la serie t
 const aFecha = (iso) => new Date(iso + "T00:00:00");
 const css = (nombre) => getComputedStyle(document.documentElement).getPropertyValue(nombre).trim();
 const signo = (n) => (n > 0 ? "sube" : n < 0 ? "baja" : "");
-const conSigno = (n) => (n > 0 ? "+" : "") + eurosFino.format(n);
+const conSigno = (n) => (n > 0 && !estado.privado ? "+" : "") + eurosFino.format(n);
 
 // Recordar la última selección (si el navegador no deja guardar, no pasa nada).
 function guardar() {
@@ -127,6 +131,20 @@ function aplicarTema() {
   $("tema").title = texto;
 }
 
+const OJO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const OJO_TACHADO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.9 17.9A10.9 10.9 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A10.4 10.4 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="M1 1l22 22"/></svg>';
+
+function aplicarPrivacidad() {
+  estado.privado = estado.privado === true;
+  document.body.classList.toggle("privado", estado.privado);
+  const b = $("privado");
+  b.innerHTML = estado.privado ? OJO_TACHADO : OJO;
+  const texto = estado.privado ? "Importes ocultos: toca para mostrarlos" : "Ocultar importes y participaciones";
+  b.setAttribute("aria-label", texto);
+  b.setAttribute("aria-pressed", String(estado.privado));
+  b.title = texto;
+}
+
 function mostrarMensaje(texto) {
   $("mensaje").textContent = texto || "";
   $("mensaje").hidden = !texto;
@@ -143,8 +161,8 @@ function pintarTarjetas(r) {
     const cuando = esDia()
       ? fechaHora.format(new Date(pc.fecha))
       : aFecha(pc.fecha).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" });
-    const part = pc.participaciones === null || pc.participaciones === undefined
-      ? "" : ` · ${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 8 }).format(pc.participaciones)} part.`;
+    const part = pc.participaciones === null || pc.participaciones === undefined || estado.privado
+      ? "" :` · ${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 8 }).format(pc.participaciones)} part.`;
     pr.textContent = `Participación: ${div.format(pc.valor)} (${cuando})${part}`;
   }
   $("t-invertido").textContent = res ? `Invertido ${euros.format(res.invertido)}` : "";
@@ -244,7 +262,8 @@ function configuracion() {
       },
       scales: {
         x: { ticks: { ...eje, maxTicksLimit: 5, maxRotation: 0, callback: function (v) { const l = this.getLabelForValue(v); return esDia() ? soloHora.format(new Date(l)) : fechaCorta.format(aFecha(l)); } }, grid: { display: false } },
-        y: { ticks: { ...eje, maxTicksLimit: 6, callback: formatoY }, grid: { color: css("--rejilla") } },
+        // En modo privado se quitan los números del eje de importes (delatarían el valor); la cuadrícula se queda.
+        y: { ticks: { ...eje, display: !(estado.privado && estado.vista === "valor"), maxTicksLimit: 6, callback: formatoY }, grid: { color: css("--rejilla") } },
       },
     },
   };
@@ -323,6 +342,15 @@ function marcarVista() {
 async function iniciar() {
   recuperar();
   aplicarTema();
+  aplicarPrivacidad();
+  $("privado").addEventListener("click", () => {
+    estado.privado = !estado.privado;
+    aplicarPrivacidad();
+    guardar();
+    if (ultimosDatos) pintarTarjetas(ultimosDatos);
+    pintarGrafico();
+    window.dispatchEvent(new Event("privacidad")); // Operaciones y Aportación se repintan
+  });
   $("tema").addEventListener("click", () => {
     const orden = Object.keys(TEMAS);
     estado.tema = orden[(orden.indexOf(estado.tema) + 1) % orden.length];

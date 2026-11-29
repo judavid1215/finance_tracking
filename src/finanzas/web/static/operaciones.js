@@ -7,14 +7,18 @@
 
   let DATOS = []; // grupos > instrumentos > ops, ya con los textos listos para pintar
   const fechaOp = new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short", year: "numeric" });
-  const numero = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 });
+  let RAW = null; // última respuesta de /api/operaciones, para repintar al cambiar el modo privado
+  const numeroReal = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 6 });
+  const numero = ocultable(numeroReal); // participaciones: se ocultan en modo privado
+  // Precio (se ve siempre) e importe (se oculta en modo privado)
   const dinero = (n, divisa) => {
     try {
       return new Intl.NumberFormat("es-ES", { style: "currency", currency: divisa, maximumFractionDigits: 2 }).format(n);
     } catch (e) {
-      return `${numero.format(n)} ${divisa}`;
+      return `${numeroReal.format(n)} ${divisa}`;
     }
   };
+  const importe = (n, divisa) => (estado.privado ? OCULTO : dinero(n, divisa));
 
   // Tipos de instrumento, en el orden en que se muestran (clave de la base de datos → nombre)
   const TIPOS = [
@@ -43,10 +47,10 @@
           o.tipo,
           fechaOp.format(new Date(o.fecha + "T00:00:00")).replace(/\./g, ""),
           numero.format(o.participaciones),
-          dinero(o.importe, x.divisa),
+          importe(o.importe, x.divisa),
           o.id,
           `${numero.format(o.participaciones)} part. a ${dinero(o.precio, x.divisa)}` +
-            (o.comision ? ` · comisión ${dinero(o.comision, x.divisa)}` : ""),
+            (o.comision ? ` · comisión ${importe(o.comision, x.divisa)}` : ""),
           o, // datos tal cual, para rellenar el diálogo de editar
         ]),
       }));
@@ -67,7 +71,8 @@
     }
   }
   async function recargar() {
-    DATOS = preparaDatos(await pedir("/api/operaciones"));
+    RAW = await pedir("/api/operaciones");
+    DATOS = preparaDatos(RAW);
     if (nav.g !== null && !DATOS[nav.g]) nav.g = nav.t = nav.i = null;
     else if (nav.i !== null && !DATOS[nav.g].instrumentos[nav.i]) nav.i = null;
     if (nav.t !== null && nav.i === null && !tiposDelGrupo().some(([c]) => c === nav.t)) nav.t = null;
@@ -463,8 +468,8 @@
     const venta = document.querySelector("[name=tipo-op]:checked").value === "venta";
     const d = instrumento().divisa;
     const total = n * precio + (venta ? -com : com);
-    p.textContent = `${numero.format(n)} × ${dinero(precio, d)} = ${dinero(n * precio, d)}` +
-      (com ? ` ${venta ? "−" : "+"} comisión ${dinero(com, d)} = ${dinero(total, d)}` : "") +
+    p.textContent = `${numero.format(n)} × ${dinero(precio, d)} = ${importe(n * precio, d)}` +
+      (com ? ` ${venta ? "−" : "+"} comisión ${importe(com, d)} = ${importe(total, d)}` : "") +
       (venta ? " (cobrado)" : " (invertido)");
   }
   for (const id of ["op-part", "op-precio", "op-comision"]) $(id).addEventListener("input", mostrarTotal);
@@ -622,7 +627,7 @@
       $("csv-validas").textContent = `${plural(p.compras.length, "compra", "compras")} · ${plural(p.envios.length, "envío", "envíos")}`;
       $("csv-ignoradas").textContent = p.repetidas ? plural(p.repetidas, "ya estaba", "ya estaban") : "";
       const fecha = (f) => fechaOp.format(new Date(f + "T00:00:00")).replace(/\./g, "");
-      const btc = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 8 }); // las comisiones de red son de millonésimas
+      const btc = ocultable(new Intl.NumberFormat("es-ES", { maximumFractionDigits: 8 })); // las comisiones de red son de millonésimas
       const filas = [
         ...p.compras.slice(0, 3).map((c) => `${fecha(c.fecha)} · Compra ${btc.format(c.participaciones)} BTC a ${dinero(c.precio, "EUR")}`),
         ...p.envios.slice(0, 1).map((e) => `${fecha(e.fecha)} · Envío ${btc.format(e.enviado)} BTC (comisión de red ${btc.format(e.comision)} BTC)`),
@@ -692,7 +697,7 @@
       $("resumen-csv").replaceChildren(
         `Se añadirán ${plural(p.compras.length, "compra", "compras")} de `,
         Object.assign(document.createElement("strong"), { textContent: nombreCsv() }),
-        ` (${dinero(p.invertido, p.divisa)} invertidos) al grupo `,
+        ` (${importe(p.invertido, p.divisa)} invertidos) al grupo `,
         Object.assign(document.createElement("strong"), { textContent: grupo().nombre }), ".");
       $("nota-csv").textContent = p.ignoradas ? `Las ${plural(p.ignoradas, "orden", "órdenes")} “En curso” o “Rechazada” se ignoran.` : "";
       paso = 3;
@@ -715,10 +720,18 @@
   // Carga inicial: si el servidor no responde se avisa en la propia lista
   (async () => {
     try {
-      DATOS = preparaDatos(await pedir("/api/operaciones"));
+      RAW = await pedir("/api/operaciones");
+      DATOS = preparaDatos(RAW);
       pintar();
     } catch (e) {
       $("lista-ops").replaceChildren(vacio("No se pudo cargar: " + e.message));
     }
   })();
+
+  // Al activar o quitar el modo privado se vuelven a preparar los textos de la lista
+  window.addEventListener("privacidad", () => {
+    if (!RAW) return;
+    DATOS = preparaDatos(RAW);
+    pintar();
+  });
 })();
