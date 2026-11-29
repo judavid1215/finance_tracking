@@ -1,0 +1,15 @@
+services:
+  finanzas:
+    build: .
+    container_name: finanzas
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    # Compose lee .env de esta carpeta y sustituye estas variables
+    # (solo las de Dropbox; el resto del .env no entra al contenedor)
+    environment:
+      TZ: Europe/Madrid
+      DROPBOX_APP_KEY: ${DROPBOX_APP_KEY:-}
+      DROPBOX_REFRESH_TOKEN: ${DROPBOX_REFRESH_TOKEN:-}
+    volumes:
+      - ./data:/app/data

@@ -1,0 +1,17 @@
+.env
+.git
+.gitignore
+.venv
+.idea
+.pytest_cache
+.ruff_cache
+__pycache__
+*.py[cod]
+*.sqlite3*
+data
+import_data
+tests
+scripts
+README.md
+Dockerfile
+docker-compose.yml
