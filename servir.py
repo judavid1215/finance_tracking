@@ -77,6 +77,26 @@ def copiar() -> None:
     print("[backup] sin cambios" if res["omitida"] else f"[backup] subida {res['nombre']}")
 
 
+def recuperar() -> None:
+    """Al arrancar: si la base falta o está vacía, la recupera de Dropbox. Nunca toca una base
+    con datos, ni una distinta de la habitual (FINANZAS_DB, p. ej. una de prueba). Si no puede,
+    sigue con una base vacía como siempre y lo vuelve a intentar en el siguiente arranque."""
+    if os.environ.get("FINANZAS_DB") or not backup.base_vacia(RUTA_DB):
+        return
+    try:
+        cfg = backup.leer_config()
+    except ValueError:
+        print("[backup] La base está vacía y Dropbox no está configurado: no se recupera nada")
+        return
+    print("[backup] La base falta o está vacía: recuperando la última copia de Dropbox...")
+    try:
+        res = backup.recuperar_si_vacia(RUTA_DB, cfg)
+    except Exception as e:  # noqa: BLE001 - se arranca igualmente, con la base vacía
+        print(f"[backup] no se pudo recuperar: {e}")
+        return
+    print(f"[backup] recuperada {res['nombre']}")
+
+
 def tras_importar() -> None:
     """Después de importar un CSV: copia en segundo plano (no retrasa la respuesta) y actualiza."""
     threading.Thread(target=copiar, daemon=True).start()
@@ -94,6 +114,7 @@ def _bucle(parar: threading.Event) -> None:
 
 if __name__ == "__main__":
     puerto = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    recuperar()
     print("Actualizando precios antes de arrancar (puede tardar)...")
     actualizar()
     threading.Thread(target=_bucle, args=(threading.Event(),), daemon=True).start()

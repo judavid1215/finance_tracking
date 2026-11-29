@@ -254,3 +254,49 @@ def test_restaurar_obliga_a_que_la_siguiente_copia_se_suba(base, dropbox):
     backup.subir(base, CFG, ahora=datetime(2026, 11, 1, tzinfo=UTC))
     backup.restaurar(base, CFG)
     assert backup.subir(base, CFG, ahora=datetime(2026, 11, 2, tzinfo=UTC))["omitida"] is False
+
+
+def test_base_vacia(tmp_path, base):
+    assert backup.base_vacia(tmp_path / "no-existe.sqlite3") is True
+    (tmp_path / "cero.sqlite3").write_bytes(b"")
+    assert backup.base_vacia(tmp_path / "cero.sqlite3") is True
+    assert backup.base_vacia(base) is False  # tiene un instrumento
+    (tmp_path / "rota.sqlite3").write_bytes(b"esto no es sqlite" * 100)
+    assert backup.base_vacia(tmp_path / "rota.sqlite3") is False  # no se sustituye sola
+
+
+def test_base_solo_con_precios_cuenta_como_vacia(tmp_path):
+    ruta = tmp_path / "f.sqlite3"
+    db.conectar(ruta).close()  # tablas creadas, sin datos tuyos
+    assert backup.base_vacia(ruta) is True
+
+
+def test_recuperar_si_falta_la_base(base, dropbox):
+    backup.subir(base, CFG)
+    base.unlink()
+    res = backup.recuperar_si_vacia(base, CFG)
+    assert res is not None
+    assert _nombres(sqlite3.connect(base)) == ["Fondo A"]
+
+
+def test_recuperar_si_esta_vacia_guarda_la_vacia_aparte(base, dropbox, tmp_path):
+    backup.subir(base, CFG)
+    vacia = tmp_path / "otra" / "f.sqlite3"
+    db.conectar(vacia).close()
+    res = backup.recuperar_si_vacia(vacia, CFG)
+    assert _nombres(sqlite3.connect(vacia)) == ["Fondo A"]
+    assert res["anterior"] is not None
+
+
+def test_no_toca_una_base_con_datos(base, dropbox):
+    backup.subir(base, CFG)
+    _sql(base, "INSERT INTO grupos (nombre) VALUES ('X')")
+    antes = base.read_bytes()
+    assert backup.recuperar_si_vacia(base, CFG) is None
+    assert base.read_bytes() == antes
+    assert len(dropbox.peticiones) == 3  # token + upload + list de la subida, ninguna más
+
+
+def test_recuperar_sin_copias_en_dropbox(tmp_path, dropbox):
+    with pytest.raises(ValueError, match="No hay copias"):
+        backup.recuperar_si_vacia(tmp_path / "f.sqlite3", CFG)

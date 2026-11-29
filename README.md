@@ -225,5 +225,12 @@ journalctl -u finanzas-backup.service -n 20     # ver el resultado
 ```
 
 Si falla, el servicio termina con error y queda en `journalctl` / `systemctl --failed`.
-Para restaurar tras cambiar de Raspberry: instala, ejecuta `autorizar` (con la misma app),
-para la web y `python backup.py restaurar`. Conviene probarlo una vez de verdad.
+**Recuperación automática.** Al arrancar, `servir.py` mira si la base falta o está vacía (sin
+instrumentos, compras ni ventas) y, si es así, restaura sola la última copia de Dropbox. Por eso,
+tras cambiar de Raspberry o perder la base, basta con instalar, copiar el `.env` y arrancar. Nunca
+toca una base con datos, ni se activa con `FINANZAS_DB` (bases de prueba). Si no hay red, no hay
+copias o Dropbox no está configurado, arranca vacía como siempre y lo reintenta en el siguiente
+arranque. Una base vacía que sustituye se guarda como `<base>.antes-de-restaurar`.
+
+Restaurar a mano una copia concreta (con la web parada): `python backup.py listar` y
+`python backup.py restaurar <nombre>`. Conviene probarlo una vez de verdad.

@@ -295,6 +295,44 @@ def subir(
     }
 
 
+def base_vacia(ruta_db: Path) -> bool:
+    """True si la base no existe o no tiene instrumentos, compras ni ventas.
+
+    Una base que no se puede abrir como SQLite (estropeada) NO se considera vacía: no se
+    sustituye sola.
+    """
+    if not Path(ruta_db).exists():
+        return True
+    try:
+        conn = sqlite3.connect(f"file:{Path(ruta_db).as_posix()}?mode=ro", uri=True)
+        try:
+            existentes = {
+                f[0] for f in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+            }
+            for tabla in ("instrumentos", "compras", "ventas"):
+                if (
+                    tabla in existentes
+                    and conn.execute(f"SELECT 1 FROM {tabla} LIMIT 1").fetchone()
+                ):
+                    return False
+            return True
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError:
+        return False
+
+
+def recuperar_si_vacia(ruta_db: Path, cfg: dict) -> dict | None:
+    """Si la base falta o está vacía, restaura la copia más reciente de Dropbox.
+
+    Devuelve el resultado de `restaurar`, o None si la base tiene datos y no se toca nada.
+    Lanza ValueError si no hay copias y OSError si falla Dropbox.
+    """
+    if not base_vacia(ruta_db):
+        return None
+    return restaurar(ruta_db, cfg)
+
+
 def restaurar(ruta_db: Path, cfg: dict, nombre: str | None = None) -> dict:
     """Descarga una copia (la más reciente si no se indica) y sustituye la base.
 
