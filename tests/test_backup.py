@@ -102,7 +102,7 @@ def test_subir_guarda_con_nombre_y_fecha(base, dropbox):
 
 def test_subir_poda_las_mas_antiguas_y_no_toca_ajenas(base, dropbox):
     for dia in (1, 2, 3, 4):
-        backup.subir(base, CFG, conservar=2, ahora=datetime(2026, 11, dia, tzinfo=UTC))
+        backup.subir(base, CFG, conservar=2, ahora=datetime(2026, 11, dia, tzinfo=UTC), forzar=True)
     assert sorted(dropbox.ficheros) == [
         "finanzas-20261103-000000.sqlite3",
         "finanzas-20261104-000000.sqlite3",
@@ -201,3 +201,56 @@ def test_app_key_sin_env(tmp_path, monkeypatch):
     assert backup.valor_de_entorno("DROPBOX_APP_KEY", tmp_path) is None
     monkeypatch.setenv("DROPBOX_APP_KEY", " xyz ")
     assert backup.valor_de_entorno("DROPBOX_APP_KEY", tmp_path) == "xyz"
+
+
+def _sql(ruta, sql):
+    conn = sqlite3.connect(ruta)
+    conn.execute(sql)
+    conn.commit()
+    conn.close()
+
+
+def test_no_sube_si_los_datos_no_han_cambiado(base, dropbox):
+    assert backup.subir(base, CFG)["omitida"] is False
+    subidas = len(dropbox.peticiones)
+    assert backup.subir(base, CFG)["omitida"] is True
+    assert len(dropbox.peticiones) == subidas  # ni una petición a Dropbox
+
+
+def test_los_precios_no_cuentan_como_cambio(base, dropbox):
+    backup.subir(base, CFG)
+    _sql(base, "INSERT INTO precios (instrumento_id, fecha, precio) VALUES (1, '2026-01-02', '10')")
+    _sql(base, "INSERT INTO tipos_cambio (divisa, fecha, tasa) VALUES ('USD', '2026-01-02', '0.9')")
+    assert backup.subir(base, CFG)["omitida"] is True
+
+
+def test_un_dato_tuyo_nuevo_si_cuenta(base, dropbox):
+    backup.subir(base, CFG, ahora=datetime(2026, 11, 1, tzinfo=UTC))
+    _sql(base, "INSERT INTO grupos (nombre) VALUES ('Nuevo')")
+    res = backup.subir(base, CFG, ahora=datetime(2026, 11, 2, tzinfo=UTC))
+    assert res["omitida"] is False and len(dropbox.ficheros) == 2
+
+
+def test_forzar_sube_aunque_no_haya_cambios(base, dropbox):
+    backup.subir(base, CFG, ahora=datetime(2026, 11, 1, tzinfo=UTC))
+    res = backup.subir(base, CFG, ahora=datetime(2026, 11, 2, tzinfo=UTC), forzar=True)
+    assert res["omitida"] is False and len(dropbox.ficheros) == 2
+
+
+def test_si_falla_la_subida_se_reintenta(base, dropbox, monkeypatch):
+    def cae(peticion):
+        if "files/upload" in peticion.full_url:
+            raise OSError("sin red")
+        return dropbox(peticion)
+
+    monkeypatch.setattr(backup, "_abrir", cae)
+    with pytest.raises(OSError):
+        backup.subir(base, CFG)
+    monkeypatch.setattr(backup, "_abrir", dropbox)
+    assert backup.subir(base, CFG)["omitida"] is False
+
+
+def test_restaurar_obliga_a_que_la_siguiente_copia_se_suba(base, dropbox):
+    backup.subir(base, CFG, ahora=datetime(2026, 11, 1, tzinfo=UTC))
+    backup.restaurar(base, CFG)
+    assert backup.subir(base, CFG, ahora=datetime(2026, 11, 2, tzinfo=UTC))["omitida"] is False

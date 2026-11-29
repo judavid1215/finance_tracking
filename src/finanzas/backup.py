@@ -202,6 +202,32 @@ def _comprobar(conn: sqlite3.Connection) -> None:
         raise ValueError(f"La base no pasa la comprobación de integridad: {resultado}")
 
 
+# Tablas que se rellenan solas desde Yahoo/Quefondos y cambian cada pocos segundos: no cuentan
+# para saber si "hay algo nuevo que guardar" (se vuelven a bajar). Una tabla nueva SÍ cuenta
+# por defecto, para no dejar de copiar datos por olvido.
+TABLAS_SIN_HUELLA = frozenset({"precios", "precios_mercado", "tipos_cambio"})
+
+
+def huella(conn: sqlite3.Connection) -> str:
+    """Resumen (sha256) de tus datos: instrumentos, grupos, compras, ventas, envíos..."""
+    h = hashlib.sha256()
+    tablas = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+        "ORDER BY name"
+    ).fetchall()
+    for (nombre,) in tablas:
+        if nombre in TABLAS_SIN_HUELLA:
+            continue
+        h.update(nombre.encode())
+        for fila in conn.execute(f'SELECT * FROM "{nombre}" ORDER BY rowid'):
+            h.update(repr(tuple(fila)).encode())
+    return h.hexdigest()
+
+
+def _ruta_huella(ruta_db: Path) -> Path:
+    return Path(ruta_db).with_name(Path(ruta_db).name + ".huella")
+
+
 def nombre_copia(ahora: datetime | None = None) -> str:
     ahora = ahora or datetime.now(UTC)
     return f"{PREFIJO}{ahora:%Y%m%d-%H%M%S}{SUFIJO}"  # en UTC; ordena igual por nombre
@@ -224,22 +250,49 @@ def listar(cfg: dict, token: str | None = None) -> list[dict]:
 
 
 def subir(
-    ruta_db: Path, cfg: dict, conservar: int = CONSERVAR, ahora: datetime | None = None
+    ruta_db: Path,
+    cfg: dict,
+    conservar: int = CONSERVAR,
+    ahora: datetime | None = None,
+    forzar: bool = False,
 ) -> dict:
-    """Hace una copia consistente, la sube y poda. Devuelve {nombre, tamano, borradas}."""
+    """Hace una copia consistente, la sube y poda. Devuelve {nombre, tamano, borradas, omitida}.
+
+    Si tus datos no han cambiado desde la última copia subida (ver `huella`), no sube nada y
+    devuelve `omitida=True`, salvo con `forzar`. La huella de la última subida se guarda al lado
+    de la base (`<base>.huella`).
+    """
     if conservar < 1:
         raise ValueError("conservar: debe ser al menos 1")
     with tempfile.TemporaryDirectory() as tmp:
         temporal = Path(tmp) / "copia.sqlite3"
         copia_consistente(ruta_db, temporal)
+        conn = sqlite3.connect(temporal)
+        try:
+            nueva = huella(conn)
+        finally:
+            conn.close()
         datos = temporal.read_bytes()
+    guardada = _ruta_huella(ruta_db)
+    if not forzar:
+        try:
+            if guardada.read_text().strip() == nueva:
+                return {"nombre": None, "tamano": 0, "borradas": [], "omitida": True}
+        except OSError:
+            pass
     nombre = nombre_copia(ahora)
     token = token_acceso(cfg)
     _contenido(token, "files/upload", {"path": f"/{nombre}", "mode": "add", "mute": True}, datos)
+    guardada.write_text(nueva)  # solo tras subir bien: si falla, la próxima vez se reintenta
     sobran = listar(cfg, token)[conservar:]
     for c in sobran:
         _rpc(token, "files/delete_v2", {"path": f"/{c['nombre']}"})
-    return {"nombre": nombre, "tamano": len(datos), "borradas": [c["nombre"] for c in sobran]}
+    return {
+        "nombre": nombre,
+        "tamano": len(datos),
+        "borradas": [c["nombre"] for c in sobran],
+        "omitida": False,
+    }
 
 
 def restaurar(ruta_db: Path, cfg: dict, nombre: str | None = None) -> dict:
@@ -279,4 +332,5 @@ def restaurar(ruta_db: Path, cfg: dict, nombre: str | None = None) -> dict:
     for extra in ("-wal", "-shm"):  # restos de la base anterior no valen para la nueva
         ruta_db.with_name(ruta_db.name + extra).unlink(missing_ok=True)
     os.replace(nueva, ruta_db)
+    _ruta_huella(ruta_db).unlink(missing_ok=True)  # la próxima copia se sube siempre
     return {"nombre": nombre, "anterior": str(anterior) if anterior else None}

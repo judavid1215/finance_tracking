@@ -1,7 +1,8 @@
 """Copia de seguridad en Dropbox. Uso:
 
     python backup.py autorizar        (una vez: enlaza la app de Dropbox)
-    python backup.py subir            (copia la base a Dropbox y poda las antiguas)
+    python backup.py subir            (copia la base a Dropbox y poda las antiguas;
+                                      no sube nada si tus datos no han cambiado)
     python backup.py listar           (copias que hay en Dropbox)
     python backup.py restaurar [nombre]   (con la web parada; por defecto la más reciente)
 
@@ -45,6 +46,7 @@ def main(argv: list[str]) -> int:
     sub.add_parser("autorizar")
     s = sub.add_parser("subir")
     s.add_argument("--conservar", type=int, default=backup.CONSERVAR, help="copias a mantener")
+    s.add_argument("--forzar", action="store_true", help="subir aunque no haya cambios")
     sub.add_parser("listar")
     r = sub.add_parser("restaurar")
     r.add_argument("nombre", nargs="?")
@@ -56,7 +58,10 @@ def main(argv: list[str]) -> int:
             return 0
         cfg = backup.leer_config()
         if args.orden == "subir":
-            res = backup.subir(RUTA_DB, cfg, args.conservar)
+            res = backup.subir(RUTA_DB, cfg, args.conservar, forzar=args.forzar)
+            if res["omitida"]:
+                print("Sin cambios desde la última copia: no se sube nada (--forzar para subir).")
+                return 0
             print(f"Subida {res['nombre']} ({res['tamano'] / 1024:.0f} KiB)")
             for n in res["borradas"]:
                 print(f"  borrada la antigua {n}")

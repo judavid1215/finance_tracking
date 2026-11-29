@@ -143,6 +143,17 @@ La copia se hace con la API de copia de SQLite, así que es correcta aunque la w
 se comprueba su integridad antes de subirla, se nombra `finanzas-AAAAMMDD-HHMMSS.sqlite3` (UTC) y se
 conservan las últimas 30 (`--conservar N`).
 
+**Solo sube si hay algo nuevo.** Compara un resumen de tus datos (instrumentos, grupos, compras,
+ventas, envíos...) con el de la última copia subida, guardado en `data/finanzas.sqlite3.huella`.
+Los precios, los ticks y los tipos de cambio no cuentan (cambian solos cada pocos segundos y se
+vuelven a bajar de Yahoo), así que una copia no los incluye hasta que cambie algo tuyo.
+`--forzar` sube igualmente. Una tabla nueva cuenta por defecto: hay que excluirla a mano en
+`TABLAS_SIN_HUELLA` (`backup.py`) si se rellena sola.
+
+**Cuándo se hace la copia:** justo después de importar un CSV (`servir.py`, en segundo plano:
+no retrasa la importación; si Dropbox no está configurado o no hay red, lo cuenta en la consola
+y sigue) y una vez al día con una tarea programada.
+
 ```
 python backup.py autorizar          # una sola vez
 python backup.py subir
@@ -163,7 +174,20 @@ python backup.py restaurar [nombre] # con la web parada; por defecto la más rec
    pide. Quien tenga ese fichero puede escribir en esa carpeta de Dropbox: no lo copies a sitios
    compartidos. En la Pi basta con copiar el `.env` (o autorizar allí).
 
-**Programarlo en la Raspberry (systemd, una copia diaria).** Ajusta usuario y rutas:
+**Programarlo en el PC (Windows).** Tarea diaria a las 21:00; si el PC estaba apagado, se hace
+al encender. Se crea una vez, en PowerShell:
+
+```powershell
+$accion = New-ScheduledTaskAction -Execute (Get-Command python).Source -Argument "backup.py subir" -WorkingDirectory "C:\finance_tracking"
+$ajustes = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName "Finanzas backup" -Action $accion -Trigger (New-ScheduledTaskTrigger -Daily -At "21:00") -Settings $ajustes
+```
+
+Ver el resultado: `Get-ScheduledTaskInfo "Finanzas backup"` (0 = bien). Quitarla:
+`Unregister-ScheduledTask "Finanzas backup" -Confirm:$false`.
+
+**Programarlo en la Raspberry (systemd, una copia diaria; pendiente, cuando se monte).** Ajusta
+usuario y rutas:
 
 ```ini
 # /etc/systemd/system/finanzas-backup.service

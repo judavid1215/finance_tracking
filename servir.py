@@ -14,20 +14,29 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # para poder importar "finanzas"
 
-from finanzas import actualizacion, db  # noqa: E402
+from finanzas import actualizacion, backup, db  # noqa: E402
 from finanzas.web.app import crear_app  # noqa: E402
 
 # FINANZAS_DB permite arrancar con otra base (ej. una de prueba) sin tocar la tuya.
 RUTA_DB = Path(os.environ.get("FINANZAS_DB") or Path(__file__).parent / "data" / "finanzas.sqlite3")
 INTERVALO = 30  # segundos entre actualizaciones
 bloqueo = threading.Lock()  # una sola actualización a la vez (bucle e importación de CSV)
+bloqueo_copia = threading.Lock()  # una sola copia a Dropbox a la vez
 ultima = {"hora": None}  # cuándo terminó la última actualización (ISO UTC); la lee la web
 
 
 def _errores(res: dict) -> list[str]:
     """Los fallos de una actualización, en texto (Yahoo puede fallar sin que sea grave)."""
-    malos = [f"{f['nombre']}: {f['mensaje']}" for f in res["historicos"] + res["ahora"]["filas"] + res["horas"] + res["ticks"] if f["estado"] == "error"]
-    malos += [f"{f['divisa']}/EUR: {f['mensaje']}" for f in res["divisas"] + res["ahora"]["divisas"] if f["estado"] == "error"]
+    malos = [
+        f"{f['nombre']}: {f['mensaje']}"
+        for f in res["historicos"] + res["ahora"]["filas"] + res["horas"] + res["ticks"]
+        if f["estado"] == "error"
+    ]
+    malos += [
+        f"{f['divisa']}/EUR: {f['mensaje']}"
+        for f in res["divisas"] + res["ahora"]["divisas"]
+        if f["estado"] == "error"
+    ]
     return malos
 
 
@@ -51,6 +60,29 @@ def actualizar() -> None:
         print(f"  {e}")
 
 
+def copiar() -> None:
+    """Sube una copia a Dropbox si tus datos han cambiado. Nunca lanza ni bloquea la web: si
+    Dropbox no está configurado o falla la red, lo cuenta y sigue."""
+    try:
+        cfg = backup.leer_config()
+    except ValueError:
+        print("[backup] Dropbox no configurado: no se hace copia (python backup.py autorizar)")
+        return
+    try:
+        with bloqueo_copia:
+            res = backup.subir(RUTA_DB, cfg)
+    except Exception as e:  # noqa: BLE001 - un fallo de copia no debe afectar a la importación
+        print(f"[backup] fallo: {e}")
+        return
+    print("[backup] sin cambios" if res["omitida"] else f"[backup] subida {res['nombre']}")
+
+
+def tras_importar() -> None:
+    """Después de importar un CSV: copia en segundo plano (no retrasa la respuesta) y actualiza."""
+    threading.Thread(target=copiar, daemon=True).start()
+    actualizar()
+
+
 def _bucle(parar: threading.Event) -> None:
     """Una actualización cada INTERVALO segundos contados desde que empieza la anterior (si una
     dura más que el intervalo, la siguiente empieza nada más acabar)."""
@@ -65,4 +97,6 @@ if __name__ == "__main__":
     print("Actualizando precios antes de arrancar (puede tardar)...")
     actualizar()
     threading.Thread(target=_bucle, args=(threading.Event(),), daemon=True).start()
-    crear_app(RUTA_DB, actualizado=lambda: ultima["hora"], tras_importar=actualizar).run(host="0.0.0.0", port=puerto)
+    crear_app(RUTA_DB, actualizado=lambda: ultima["hora"], tras_importar=tras_importar).run(
+        host="0.0.0.0", port=puerto
+    )
