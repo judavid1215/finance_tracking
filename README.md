@@ -135,3 +135,71 @@ Interfaz de solo lectura para ver la evolución desde el móvil: `python servir.
   (Chart.js se carga desde un CDN: el móvil necesita internet para dibujar el gráfico).
 - Escucha en toda la red local y no tiene contraseña: no la expongas a internet (fuera de casa,
   usa algo como Tailscale).
+
+## Copia de seguridad en Dropbox
+
+`backup.py` sube la base a Dropbox (API HTTP, solo librería estándar: no hay nada que instalar).
+La copia se hace con la API de copia de SQLite, así que es correcta aunque la web esté escribiendo;
+se comprueba su integridad antes de subirla, se nombra `finanzas-AAAAMMDD-HHMMSS.sqlite3` (UTC) y se
+conservan las últimas 30 (`--conservar N`).
+
+```
+python backup.py autorizar          # una sola vez
+python backup.py subir
+python backup.py listar
+python backup.py restaurar [nombre] # con la web parada; por defecto la más reciente
+```
+
+**Autorización (una vez, sirve en la Raspberry sin pantalla):**
+
+1. En <https://www.dropbox.com/developers/apps> crea una app: *Scoped access* → **App folder**.
+   Así el token solo ve su carpeta (`Aplicaciones/<nombre>`), no el resto de tu Dropbox.
+2. En *Permissions* marca `files.metadata.read`, `files.content.read` y `files.content.write`, y
+   pulsa *Submit*. Hazlo antes de autorizar: los permisos se fijan en el token.
+3. `python backup.py autorizar`: pega el *App key*, abre el enlace en el móvil u ordenador, acepta
+   y pega el código. Usa PKCE, así que no hace falta la *App secret*.
+4. Se guardan `DROPBOX_APP_KEY` y `DROPBOX_REFRESH_TOKEN` en el `.env` de la raíz del proyecto
+   (permisos 600 en Linux; `.env` no entra en git). Si ya tienes el App key en el `.env`, no lo
+   pide. Quien tenga ese fichero puede escribir en esa carpeta de Dropbox: no lo copies a sitios
+   compartidos. En la Pi basta con copiar el `.env` (o autorizar allí).
+
+**Programarlo en la Raspberry (systemd, una copia diaria).** Ajusta usuario y rutas:
+
+```ini
+# /etc/systemd/system/finanzas-backup.service
+[Unit]
+Description=Copia de seguridad de Finanzas en Dropbox
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/home/pi/finance_tracking
+ExecStart=/home/pi/finance_tracking/.venv/bin/python backup.py subir
+```
+
+```ini
+# /etc/systemd/system/finanzas-backup.timer
+[Unit]
+Description=Copia diaria de Finanzas
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true    # si estaba apagada a esa hora, la hace al arrancar
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
+```
+
+```
+sudo systemctl daemon-reload
+sudo systemctl enable --now finanzas-backup.timer
+sudo systemctl start finanzas-backup.service    # prueba manual
+journalctl -u finanzas-backup.service -n 20     # ver el resultado
+```
+
+Si falla, el servicio termina con error y queda en `journalctl` / `systemctl --failed`.
+Para restaurar tras cambiar de Raspberry: instala, ejecuta `autorizar` (con la misma app),
+para la web y `python backup.py restaurar`. Conviene probarlo una vez de verdad.
