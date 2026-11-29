@@ -186,21 +186,21 @@ Register-ScheduledTask -TaskName "Finanzas backup" -Action $accion -Trigger (New
 Ver el resultado: `Get-ScheduledTaskInfo "Finanzas backup"` (0 = bien). Quitarla:
 `Unregister-ScheduledTask "Finanzas backup" -Confirm:$false`.
 
-**Programarlo en la Raspberry (systemd, una copia diaria; pendiente, cuando se monte).** Ajusta
-usuario y rutas:
+**Programarlo en la Raspberry (systemd, una copia diaria a la 1:00).** La web corre en Docker
+(contenedor `finanzas`, accesible en `http://192.168.50.136:8001`), así que la copia se lanza
+dentro del contenedor, que ya tiene las claves de Dropbox. La hora es la de la Pi
+(`timedatectl` para comprobarla; `sudo timedatectl set-timezone Europe/Madrid` si hace falta).
 
 ```ini
 # /etc/systemd/system/finanzas-backup.service
 [Unit]
 Description=Copia de seguridad de Finanzas en Dropbox
-After=network-online.target
+After=docker.service network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=pi
-WorkingDirectory=/home/pi/finance_tracking
-ExecStart=/home/pi/finance_tracking/.venv/bin/python backup.py subir
+ExecStart=/usr/bin/docker exec finanzas python backup.py subir
 ```
 
 ```ini
@@ -209,9 +209,8 @@ ExecStart=/home/pi/finance_tracking/.venv/bin/python backup.py subir
 Description=Copia diaria de Finanzas
 
 [Timer]
-OnCalendar=*-*-* 03:30:00
+OnCalendar=*-*-* 01:00:00
 Persistent=true    # si estaba apagada a esa hora, la hace al arrancar
-RandomizedDelaySec=10min
 
 [Install]
 WantedBy=timers.target
@@ -221,6 +220,7 @@ WantedBy=timers.target
 sudo systemctl daemon-reload
 sudo systemctl enable --now finanzas-backup.timer
 sudo systemctl start finanzas-backup.service    # prueba manual
+systemctl list-timers finanzas-backup.timer     # próxima ejecución
 journalctl -u finanzas-backup.service -n 20     # ver el resultado
 ```
 
