@@ -29,6 +29,9 @@
     ["Plan_pensiones", "Planes de pensiones"],
   ];
   const nombreTipo = (clave) => (TIPOS.find(([c]) => c === clave) || [clave, clave])[1];
+  // "4 fondos", "1 acción": cuenta con el nombre del tipo en singular o plural
+  const SINGULAR = { Fondo: "fondo", ETF: "ETF", Accion: "acción", Cripto: "cripto", Plan_pensiones: "plan de pensiones" };
+  const PLURAL = { Fondo: "fondos", ETF: "ETFs", Accion: "acciones", Cripto: "cripto", Plan_pensiones: "planes de pensiones" };
 
   // Instrumentos creados desde esta pantalla en cada grupo, [{grupo, inst}]. El servidor solo
   // coloca un instrumento en un grupo cuando tiene operaciones en él: hasta la primera compra
@@ -190,11 +193,11 @@
     if (nav.g === null) {
       acciones.append(boton("+ Grupo", { abrir: "d-grupo" }, "primario"));
       if (!DATOS.length) lista.append(vacio("Todavía no hay grupos."));
-      DATOS.forEach((g, k) => lista.append(fila(g.nombre, plural(g.instrumentos.length, "instrumento", "instrumentos"), () => { nav.g = k; pintar(); })));
+      DATOS.forEach((g, k) => lista.append(fila(g.nombre, plural(new Set(g.instrumentos.map((x) => x.tipo)).size, "instrumento", "instrumentos"), () => { nav.g = k; pintar(); })));
     } else if (nav.t === null) {
       acciones.append(boton("+ Instrumento", { abrir: "d-instrumento" }, "primario"), boton("Importar CSV", { abrir: "d-csv" }), boton("Borrar grupo", { borrarGrupo: "1" }, "peligro"));
       if (!grupo().instrumentos.length) lista.append(vacio("Este grupo no tiene operaciones."));
-      tiposDelGrupo().forEach(([clave, nombre, n]) => lista.append(fila(nombre, plural(n, "instrumento", "instrumentos"), () => { nav.t = clave; pintar(); })));
+      tiposDelGrupo().forEach(([clave, nombre, n]) => lista.append(fila(nombre, plural(n, SINGULAR[clave] || "instrumento", PLURAL[clave] || "instrumentos"), () => { nav.t = clave; pintar(); })));
     } else if (nav.i === null) {
       acciones.append(boton("+ Instrumento", { abrir: "d-instrumento" }, "primario"), boton("Importar CSV", { abrir: "d-csv" }));
       if (nav.t === "Accion") acciones.append(boton("Exportar todas las acciones", { exportarTipo: "Accion" }));
