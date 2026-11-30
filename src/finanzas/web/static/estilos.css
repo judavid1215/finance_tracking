@@ -337,3 +337,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 .grafico-an { position: relative; height: 280px; }
 .nota-an { margin: -6px 0 0; text-align: center; font-size: 12px; }
 .nota-an[hidden] { display: none; }
+
+/* Botón "Vender todo" del diálogo de operación */
+.vender-todo { align-self: flex-start; padding: 4px 12px; background: transparent; color: var(--acento); border: 1px solid var(--acento); border-radius: 999px; font: inherit; font-size: 13px; }
+.vender-todo[hidden] { display: none; }

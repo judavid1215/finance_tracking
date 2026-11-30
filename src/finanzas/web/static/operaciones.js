@@ -46,6 +46,7 @@
         nombre: x.nombre,
         divisa: x.divisa,
         tipo: x.tipo,
+        posicion: x.participaciones_actuales, // texto exacto, para "Vender todo"
         ops: x.operaciones.map((o) => [
           o.tipo,
           fechaOp.format(new Date(o.fecha + "T00:00:00")).replace(/\./g, ""),
@@ -222,6 +223,7 @@
       for (const c of ["op-part", "op-precio"]) $(c).value = "";
       $("op-comision").value = "0";
       mostrarTotal();
+      mostrarVenderTodo();
     } else if (id === "d-grupo") {
       $("grupo-nombre").value = "";
       error("error-grupo", "");
@@ -281,6 +283,7 @@
     $("op-precio").value = String(o.precio);
     $("op-comision").value = String(o.comision || 0);
     mostrarTotal();
+    mostrarVenderTodo();
     $("d-anadir").showModal();
   }
   document.addEventListener("click", (e) => {
@@ -478,7 +481,22 @@
       (venta ? " (cobrado)" : " (invertido)");
   }
   for (const id of ["op-part", "op-precio", "op-comision"]) $(id).addEventListener("input", mostrarTotal);
-  for (const r of document.querySelectorAll("[name=tipo-op]")) r.addEventListener("change", mostrarTotal);
+  for (const r of document.querySelectorAll("[name=tipo-op]")) r.addEventListener("change", () => { mostrarTotal(); mostrarVenderTodo(); });
+
+  // "Vender todo": al elegir Venta, un botón rellena las participaciones con todo lo que queda de este
+  // instrumento en el grupo. Solo al añadir (no al editar) y no en modo privado (enseñaría la cantidad).
+  function mostrarVenderTodo() {
+    const b = $("vender-todo");
+    const venta = document.querySelector("[name=tipo-op]:checked").value === "venta";
+    const pos = editando ? null : instrumento().posicion;
+    b.hidden = !(venta && !estado.privado && pos && Number(pos) > 0);
+    if (!b.hidden) b.textContent = `Vender todo (${numero.format(Number(pos))} part.)`;
+  }
+  $("vender-todo").addEventListener("click", () => {
+    $("op-part").value = instrumento().posicion;
+    mostrarTotal();
+    $("op-precio").focus();
+  });
 
   // Guardar una operación nueva. Si el servidor la rechaza, el diálogo sigue abierto con el motivo.
   $("guardar-op").addEventListener("click", async (e) => {

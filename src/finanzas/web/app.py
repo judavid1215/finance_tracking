@@ -291,6 +291,15 @@ def crear_app(
                             ),
                         }
                     )
+            # Participaciones que quedan de cada instrumento en cada grupo (texto, exacto): el botón
+            # "Vender todo" las rellena sin perder decimales.
+            for g in arbol.values():
+                for x in g["instrumentos"].values():
+                    try:
+                        pos = posicion.calcular(conn, x["id"], g["id"])["participaciones"]
+                        x["participaciones_actuales"] = format(pos.normalize(), "f")
+                    except ValueError:  # datos incoherentes: sin botón, el resto sigue
+                        x["participaciones_actuales"] = None
         finally:
             conn.close()
         grupos_ = []

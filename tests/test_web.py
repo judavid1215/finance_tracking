@@ -503,3 +503,24 @@ def test_analisis_sin_hijos_por_defecto(cliente):
     r = cliente.get("/api/analisis").get_json()
     assert (r["nivel_hijos"], r["hijos"]) == (None, [])
     assert len(r["filas"]) == 1
+
+
+def test_operaciones_trae_las_participaciones_que_quedan(cliente):
+    r = cliente.get("/api/operaciones").get_json()
+    por_grupo = {g["nombre"]: g for g in r["grupos"]}
+    assert por_grupo["Personal"]["instrumentos"][0]["participaciones_actuales"] == "2"
+    assert por_grupo["Pension"]["instrumentos"][0]["participaciones_actuales"] == "1"
+
+
+def test_participaciones_que_quedan_tras_vender_todo(tmp_path):
+    from finanzas import ventas
+
+    ruta = tmp_path / "t.sqlite3"
+    conn = db.conectar(str(ruta))
+    a = instrumentos.anadir(conn, "Fondo A", "cripto", "EUR")
+    compras.anadir(conn, a, date(2026, 1, 1), "0.317", "2680.55")
+    compras.anadir(conn, a, date(2026, 1, 2), "0.1", "10")
+    ventas.anadir(conn, a, date(2026, 1, 3), "0.417", "2695.146")
+    conn.close()
+    r = crear_app(ruta).test_client().get("/api/operaciones").get_json()
+    assert r["grupos"][0]["instrumentos"][0]["participaciones_actuales"] == "0"
