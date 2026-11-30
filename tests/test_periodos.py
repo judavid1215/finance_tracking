@@ -124,3 +124,36 @@ def test_aportaciones_en_euros_y_con_filtros(tmp_path):
     assert [x["instrumento"] for x in evolucion.aportaciones(conn, instrumento_id=b)] == ["B"]
     assert [x["instrumento"] for x in evolucion.aportaciones(conn, grupo_id=pension)] == ["B"]
     conn.close()
+
+
+def _vendido_entero(tmp_path):
+    from finanzas import ventas
+
+    conn = db.conectar(str(tmp_path / "t.sqlite3"))
+    id_ = instrumentos.anadir(conn, "Bitcoin", "cripto", "EUR")
+    compras.anadir(conn, id_, date(2026, 1, 1), "2", "10")  # 20 invertidos
+    precios.anadir(conn, id_, date(2026, 1, 1), "10")
+    precios.anadir(conn, id_, date(2026, 1, 10), "15")  # no realizada 10
+    ventas.anadir(conn, id_, date(2026, 1, 20), "2", "16", "1")  # cobra 31 -> realizada 11
+    precios.anadir(conn, id_, date(2026, 1, 25), "16")
+    return conn, id_
+
+
+def test_vendido_entero_conserva_la_ganancia_realizada(tmp_path):
+    conn, _ = _vendido_entero(tmp_path)
+    filas = evolucion.serie(conn)
+    r = periodos.recortar(filas, "MAX", hoy=date(2026, 1, 31))
+    ultimo = r["resumen"]
+    assert (ultimo["valor"], ultimo["invertido"]) == (D(0), D(0))
+    assert ultimo["ganancia"] == D(11)  # 31 cobrados - 20 pagados
+    assert ultimo["rentabilidad"] == D("0.55")  # sobre los 20 aportados, aunque ya no se invierta nada
+
+
+def test_vendido_entero_en_un_periodo_posterior(tmp_path):
+    conn, _ = _vendido_entero(tmp_path)
+    # La venta cae antes del periodo (corte 15 ene): dentro ya no hay nada que ganar ni perder
+    r = periodos.recortar(evolucion.serie(conn), "1S", hoy=date(2026, 1, 31))
+    assert r["resumen"]["ganancia"] == D(0)
+    # Con un periodo que cubre toda la vida del instrumento, sale la ganancia entera
+    r = periodos.recortar(evolucion.serie(conn), "1M", hoy=date(2026, 1, 31))
+    assert r["resumen"]["ganancia"] == D(11)

@@ -2,11 +2,12 @@
 serie intradía (evolucion.serie_intradia) al día (1D).
 
 Para cada día del periodo se calcula la ganancia *dentro del periodo*: la ganancia de ese día
-menos la que había justo antes de empezar (la del último día con datos hasta la fecha de
-inicio; 0 si la cartera todavía no existía). Así, aportar dinero no cuenta como ganancia.
+(no realizada más realizada) menos la que había justo antes de empezar (la del último día con
+datos hasta la fecha de inicio; 0 si la cartera todavía no existía). Así, aportar dinero no
+cuenta como ganancia y vender tampoco la hace desaparecer.
 
 La rentabilidad del periodo es esa ganancia entre el capital con el que se partió: el valor al
-empezar más lo que se haya aportado después (el aumento de lo invertido, si lo hubo). Es una
+empezar más lo que se haya aportado después. Es una
 aproximación sencilla; la rentabilidad ponderada por tiempo (TWR) queda para más adelante.
 """
 
@@ -49,15 +50,28 @@ def inicio(periodo: str, hoy: date) -> date | None:
 
 def _puntos(base: dict | None, dentro: list[dict]) -> list[dict]:
     """Los puntos de `dentro` con la ganancia y la rentabilidad medidas desde `base` (la última
-    fila antes de empezar; None si la cartera todavía no existía)."""
+    fila antes de empezar; None si la cartera todavía no existía).
+
+    La ganancia del periodo es la no realizada más la realizada (lo ganado al vender): sin
+    contar lo vendido, un instrumento vendido entero parecería ganar o perder lo que no es. El
+    capital es el valor de partida más lo aportado en el periodo (si las filas no traen lo
+    aportado, el aumento de lo invertido)."""
     cero = Decimal(0)
-    ganancia_base = base["ganancia"] if base else cero
+
+    def total(f):
+        return f["ganancia"] + f.get("realizada", cero)
+
+    ganancia_base = total(base) if base else cero
     valor_base = base["valor"] if base else cero
     invertido_base = base["invertido"] if base else cero
+    aportado_base = base.get("aportado", cero) if base else cero
     puntos = []
     for f in dentro:
-        ganancia = f["ganancia"] - ganancia_base
-        capital = valor_base + max(f["invertido"] - invertido_base, cero)
+        ganancia = total(f) - ganancia_base
+        if "aportado" in f:
+            capital = valor_base + f["aportado"] - aportado_base
+        else:
+            capital = valor_base + max(f["invertido"] - invertido_base, cero)
         puntos.append(
             {
                 "fecha": f["fecha"],

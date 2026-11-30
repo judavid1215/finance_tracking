@@ -31,7 +31,7 @@ from bisect import bisect_right
 from datetime import date
 from decimal import Decimal
 
-from finanzas import evolucion, grupos, instrumentos, posicion
+from finanzas import evolucion, grupos, instrumentos
 
 GRANULARIDADES = ("mes", "anio")
 
@@ -54,27 +54,6 @@ def _siguiente(inicio: date, granularidad: str) -> date:
 
 def _etiqueta(inicio: date, granularidad: str) -> str:
     return f"{inicio.year}" if granularidad == "anio" else f"{inicio.year}-{inicio.month:02d}"
-
-
-def _eventos_realizados(conn, grupo_id, instrumento_id, tipo, destino):
-    """[(fecha, ingreso, ganancia)] de las ventas y comisiones de red elegidas, en la divisa
-    `destino` (al cambio del día de cada una)."""
-    tasas = {}
-    eventos = []
-    for inst_id, g in evolucion._pares(conn, grupo_id, instrumento_id, tipo):
-        divisa = conn.execute(
-            "SELECT divisa FROM instrumentos WHERE id = ?", (inst_id,)
-        ).fetchone()[0]
-        if divisa not in tasas:
-            tasas[divisa] = None if divisa == destino else evolucion._tasas(conn, divisa)
-        for r in posicion.realizadas(conn, inst_id, g):
-            dia = date.fromisoformat(r["fecha"])
-            if tasas[divisa] is None:
-                tasa = Decimal(1)
-            else:
-                tasa = evolucion._hasta(*tasas[divisa], dia) or tasas[divisa][1][0]
-            eventos.append((dia, r["ingreso"] * tasa, r["ganancia"] * tasa))
-    return eventos
 
 
 def periodos(
@@ -104,7 +83,7 @@ def periodos(
         (a["fecha"], a["importe"])
         for a in evolucion.aportaciones(conn, grupo_id, instrumento_id, tipo)
     ]
-    eventos = _eventos_realizados(conn, grupo_id, instrumento_id, tipo, destino)
+    eventos = evolucion.realizadas(conn, grupo_id, instrumento_id, tipo, destino)
 
     def estado(dia):
         """(valor, ganancia no realizada) al cierre de `dia`; ceros si aún no había nada."""

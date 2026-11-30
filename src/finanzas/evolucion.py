@@ -4,6 +4,10 @@ La divisa de la serie la decide `moneda()`: la de los instrumentos si todos los 
 la misma (un instrumento en dólares se ve en dólares, sin convertir) y el euro en cualquier otro
 caso (mezcla de divisas o nada elegido).
 
+Cada fila trae también "realizada" (ganancia de las ventas hasta ese día) y "aportado" (compras
+hasta ese día), para medir la ganancia de un periodo sin perder lo que se vendió: "ganancia" es
+solo la no realizada (valor − invertido).
+
 Cada día lleva, por instrumento y grupo, la posición de ese día (coste medio, ver posicion.py)
 y el último precio guardado hasta ese día (si un día no cotiza, vale el precio anterior). Los
 días de la serie son los días con precio de algún instrumento y los días de operación, desde la
@@ -127,6 +131,50 @@ def _posiciones(conn, grupo_id, instrumento_id, tipo=None):
     return posiciones, inicio, dias
 
 
+def realizadas(conn, grupo_id, instrumento_id, tipo, destino):
+    """[(fecha, ingreso, ganancia)] de las ventas y comisiones de red elegidas (ver
+    posicion.realizadas), en la divisa `destino` (al cambio del día de cada una)."""
+    tasas = {}
+    eventos = []
+    for inst_id, g in _pares(conn, grupo_id, instrumento_id, tipo):
+        divisa = conn.execute(
+            "SELECT divisa FROM instrumentos WHERE id = ?", (inst_id,)
+        ).fetchone()[0]
+        if divisa not in tasas:
+            tasas[divisa] = None if divisa == destino else _tasas(conn, divisa)
+        for r in posicion.realizadas(conn, inst_id, g):
+            dia = date.fromisoformat(r["fecha"])
+            if tasas[divisa] is None:
+                tasa = Decimal(1)
+            else:
+                tasa = _hasta(*tasas[divisa], dia) or tasas[divisa][1][0]
+            eventos.append((dia, r["ingreso"] * tasa, r["ganancia"] * tasa))
+    return eventos
+
+
+def _acumulador(eventos):
+    """De [(fecha, importe)] a una función dia -> suma de los importes con fecha <= dia."""
+    eventos = sorted(eventos, key=lambda e: e[0])
+    fechas = [e[0] for e in eventos]
+    sumas = []
+    total = Decimal(0)
+    for _, importe in eventos:
+        total += importe
+        sumas.append(total)
+    return lambda dia: sumas[bisect_right(fechas, dia) - 1] if bisect_right(fechas, dia) else Decimal(0)
+
+
+def _acumuladores(conn, grupo_id, instrumento_id, tipo):
+    """(realizada, aportado): funciones dia -> ganancia realizada y compras acumuladas hasta ese
+    día, en la divisa de moneda()."""
+    destino = moneda(conn, grupo_id, instrumento_id, tipo)
+    realizada = _acumulador([(d, g) for d, _, g in realizadas(conn, grupo_id, instrumento_id, tipo, destino)])
+    aportado = _acumulador(
+        [(a["fecha"], a["importe"]) for a in aportaciones(conn, grupo_id, instrumento_id, tipo)]
+    )
+    return realizada, aportado
+
+
 def serie(
     conn: sqlite3.Connection,
     grupo_id: int | None = None,
@@ -141,6 +189,7 @@ def serie(
     posiciones, inicio, dias = _posiciones(conn, grupo_id, instrumento_id, tipo)
     if inicio is None:
         return []
+    realizada, aportado = _acumuladores(conn, grupo_id, instrumento_id, tipo)
     dias = sorted(d for d in dias if d >= inicio)
     resultado = []
     for dia in dias:
@@ -166,6 +215,8 @@ def serie(
                 "invertido": invertido,
                 "valor": valor,
                 "ganancia": valor - invertido,
+                "realizada": realizada(dia),
+                "aportado": aportado(dia),
                 "rentabilidad": (valor - invertido) / invertido if invertido else None,
             }
         )
@@ -189,6 +240,7 @@ def serie_intradia(
     precio diario. Sin ticks de lo elegido, devuelve una lista vacía.
     """
     posiciones, _, _ = _posiciones(conn, grupo_id, instrumento_id)
+    realizada, aportado = _acumuladores(conn, grupo_id, instrumento_id, None)
     ticks = {}  # instrumento_id -> (momentos ISO, precios)
     for pos in posiciones:
         inst_id = pos[0]
@@ -235,6 +287,8 @@ def serie_intradia(
                 "invertido": invertido,
                 "valor": valor,
                 "ganancia": valor - invertido,
+                "realizada": realizada(dia),
+                "aportado": aportado(dia),
                 "rentabilidad": (valor - invertido) / invertido if invertido else None,
             }
         )
