@@ -157,6 +157,10 @@
 
   // Escribe la rentabilidad encima (o debajo, si es negativa) de cada barra: una barra casi plana
   // se lee como "0,1 %" en vez de parecer un hueco.
+  const ANCHO_ESTRECHO = 480; // por debajo (móvil) el gráfico se simplifica
+  const UMBRAL_PLANA = 0.003; // 0,3 %
+  // Sobre las barras va sin signo: el verde o el rojo ya dicen si sube o baja
+  const pctSinSigno = new Intl.NumberFormat("es-ES", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const etiquetasBarras = {
     id: "etiquetasBarras",
     afterDatasetsDraw(chart) {
@@ -164,16 +168,29 @@
       const barras = chart.getDatasetMeta(0).data;
       if (barras.length > 14) return;
       const casillas = chart.options.casillas;
+      // En pantalla estrecha solo se escriben la barra elegida y el mejor y el peor periodo
+      let visibles = null;
+      if (chart.width < ANCHO_ESTRECHO) {
+        const con = casillas.map((c, k) => [k, c.f]).filter(([, f]) => f);
+        const val = (f) => (f.rentabilidad === null ? 0 : f.rentabilidad);
+        visibles = new Set(con.filter(([, f]) => f.periodo === sel).map(([k]) => k));
+        // Las barras casi planas (menos de 0,3 %) siempre llevan texto: son difíciles de tocar
+        con.filter(([, f]) => Math.abs(val(f)) < UMBRAL_PLANA).forEach(([k]) => visibles.add(k));
+        if (con.length) {
+          visibles.add(con.reduce((a, b) => (val(b[1]) > val(a[1]) ? b : a))[0]);
+          visibles.add(con.reduce((a, b) => (val(b[1]) < val(a[1]) ? b : a))[0]);
+        }
+      }
       ctx.save();
-      ctx.font = "11px system-ui, sans-serif";
+      ctx.font = `${visibles ? 10 : 11}px system-ui, sans-serif`;
       ctx.fillStyle = css("--texto");
       ctx.textAlign = "center";
       barras.forEach((b, k) => {
         const f = casillas[k].f;
-        if (!f) return;
+        if (!f || (visibles && !visibles.has(k))) return;
         const v = f.rentabilidad === null ? 0 : f.rentabilidad;
         ctx.textBaseline = v >= 0 ? "bottom" : "top";
-        ctx.fillText(porcentaje(f.rentabilidad), b.x, v >= 0 ? Math.min(b.y, chart.scales.y.getPixelForValue(0)) - 3 : Math.max(b.y, chart.scales.y.getPixelForValue(0)) + 3);
+        ctx.fillText(f.rentabilidad === null ? "–" : pctSinSigno.format(Math.abs(v)), b.x, v >= 0 ? Math.min(b.y, chart.scales.y.getPixelForValue(0)) - 3 : Math.max(b.y, chart.scales.y.getPixelForValue(0)) + 3);
       });
       ctx.restore();
     },
@@ -187,7 +204,7 @@
     const color = (f) => css(valor(f) >= 0 ? "--sube" : "--baja") + (f && f.periodo === sel ? "" : "88");
     grafico = new Chart($("canvas-an"), {
       type: "bar",
-      data: { labels: casillas.map((c) => c.texto), datasets: [{ data: casillas.map((c) => valor(c.f)), backgroundColor: casillas.map((c) => color(c.f)), borderRadius: 3 }] },
+      data: { labels: casillas.map((c) => c.texto), datasets: [{ data: casillas.map((c) => valor(c.f)), backgroundColor: casillas.map((c) => color(c.f)), borderRadius: 3, categoryPercentage: 0.9, barPercentage: 0.85 }] },
       plugins: [etiquetasBarras],
       options: {
         casillas,
@@ -213,9 +230,25 @@
           },
         },
         scales: {
-          x: { ticks: { ...eje, maxTicksLimit: 12, maxRotation: 0 }, grid: { display: false } },
+          x: {
+            ticks: {
+              ...eje, maxTicksLimit: 12, maxRotation: 0,
+              font: (c) => ({ size: c.chart.width < ANCHO_ESTRECHO ? 10 : 12 }),
+              // En móvil la vista mensual usa la inicial del mes (E F M A…)
+              callback(v) {
+                const t = this.getLabelForValue(v);
+                return gran === "mes" && this.chart.width < ANCHO_ESTRECHO ? t.charAt(0).toUpperCase() : t;
+              },
+            },
+            grid: { display: false },
+          },
           y: {
-            ticks: { ...eje, maxTicksLimit: 6, callback: (v) => pct.format(v) },
+            ticks: {
+              ...eje,
+              maxTicksLimit: 6,
+              font: (c) => ({ size: c.chart.width < ANCHO_ESTRECHO ? 10 : 12 }),
+              callback: (v) => pct.format(v),
+            },
             grid: { color: css("--rejilla") },
           },
         },
