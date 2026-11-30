@@ -254,11 +254,13 @@
   // Pestañas de sección
   for (const b of document.querySelectorAll(".pestanas button")) {
     b.addEventListener("click", () => {
-      const op = b.dataset.seccion === "operaciones";
+      const seccion = b.dataset.seccion;
       for (const t of document.querySelectorAll(".pestanas button")) t.setAttribute("aria-selected", String(t === b));
-      $("s-evolucion").hidden = op;
-      $("periodos").hidden = op;
-      $("s-operaciones").hidden = !op;
+      $("s-evolucion").hidden = seccion !== "evolucion";
+      $("periodos").hidden = seccion !== "evolucion";
+      $("s-operaciones").hidden = seccion !== "operaciones";
+      $("s-analisis").hidden = seccion !== "analisis";
+      window.dispatchEvent(new CustomEvent("seccion", { detail: seccion }));
       window.dispatchEvent(new Event("resize")); // el gráfico se reajusta al volver
     });
   }

@@ -51,7 +51,7 @@ def _tasas(conn, divisa):
     return fechas, valores
 
 
-def _pares(conn, grupo_id, instrumento_id):
+def _pares(conn, grupo_id, instrumento_id, tipo=None):
     """Los pares (instrumento, grupo) con operaciones que encajan con los filtros."""
     return [
         (inst_id, g)
@@ -61,15 +61,25 @@ def _pares(conn, grupo_id, instrumento_id):
         )
         if (grupo_id is None or g == grupo_id)
         and (instrumento_id is None or inst_id == instrumento_id)
+        and (tipo is None or _tipo(conn, inst_id) == tipo)
+    ]
+
+
+def _tipo(conn, instrumento_id):
+    return conn.execute("SELECT tipo FROM instrumentos WHERE id = ?", (instrumento_id,)).fetchone()[
+        0
     ]
 
 
 def moneda(
-    conn: sqlite3.Connection, grupo_id: int | None = None, instrumento_id: int | None = None
+    conn: sqlite3.Connection,
+    grupo_id: int | None = None,
+    instrumento_id: int | None = None,
+    tipo: str | None = None,
 ) -> str:
     """Divisa en la que se muestra lo elegido (mismos filtros que serie()): la de los
     instrumentos si todos comparten la misma, y el euro si hay mezcla o no hay ninguno."""
-    ids = {inst_id for inst_id, _ in _pares(conn, grupo_id, instrumento_id)}
+    ids = {inst_id for inst_id, _ in _pares(conn, grupo_id, instrumento_id, tipo)}
     usadas = {
         conn.execute("SELECT divisa FROM instrumentos WHERE id = ?", (i,)).fetchone()[0]
         for i in ids
@@ -77,17 +87,17 @@ def moneda(
     return usadas.pop() if len(usadas) == 1 else divisas.BASE
 
 
-def _posiciones(conn, grupo_id, instrumento_id):
+def _posiciones(conn, grupo_id, instrumento_id, tipo=None):
     """Las posiciones (instrumento, grupo) a contar: (posiciones, inicio, dias), donde cada
     posición es (instrumento_id, divisa, fechas de operación, pasos, fechas de precio, precios,
     tasas), inicio la fecha de la primera operación (None si no hay) y dias las fechas con precio
     o con operación. `tasas` es None si la divisa del instrumento es la de la serie (ver
     moneda()): no hay que convertir."""
-    destino = moneda(conn, grupo_id, instrumento_id)
+    destino = moneda(conn, grupo_id, instrumento_id, tipo)
     posiciones = []
     inicio = None
     dias = set()
-    for inst_id, g in _pares(conn, grupo_id, instrumento_id):
+    for inst_id, g in _pares(conn, grupo_id, instrumento_id, tipo):
         pasos = posicion.historial(conn, inst_id, g)
         pasos = [(date.fromisoformat(f), n, inv) for f, n, inv in pasos]
         divisa = conn.execute(
@@ -118,13 +128,17 @@ def _posiciones(conn, grupo_id, instrumento_id):
 
 
 def serie(
-    conn: sqlite3.Connection, grupo_id: int | None = None, instrumento_id: int | None = None
+    conn: sqlite3.Connection,
+    grupo_id: int | None = None,
+    instrumento_id: int | None = None,
+    tipo: str | None = None,
 ) -> list[dict]:
     """Una fila por día: {"fecha", "invertido", "valor", "ganancia", "rentabilidad"} en la divisa
     de moneda() (rentabilidad en tanto por uno, None si no había nada invertido). Con grupo_id
-    solo cuenta ese grupo y con instrumento_id solo ese instrumento (se pueden combinar). Sin
+    solo cuenta ese grupo, con instrumento_id solo ese instrumento y con tipo solo los de ese tipo
+    (se pueden combinar). Sin
     operaciones o sin precios, devuelve una lista vacía."""
-    posiciones, inicio, dias = _posiciones(conn, grupo_id, instrumento_id)
+    posiciones, inicio, dias = _posiciones(conn, grupo_id, instrumento_id, tipo)
     if inicio is None:
         return []
     dias = sorted(d for d in dias if d >= inicio)
@@ -228,11 +242,14 @@ def serie_intradia(
 
 
 def aportaciones(
-    conn: sqlite3.Connection, grupo_id: int | None = None, instrumento_id: int | None = None
+    conn: sqlite3.Connection,
+    grupo_id: int | None = None,
+    instrumento_id: int | None = None,
+    tipo: str | None = None,
 ) -> list[dict]:
     """Las compras (con su comisión) por fecha, en la divisa de moneda() (si es euros, al cambio
     de su día): {"fecha", "importe", "instrumento"}. Mismos filtros que serie()."""
-    destino = moneda(conn, grupo_id, instrumento_id)
+    destino = moneda(conn, grupo_id, instrumento_id, tipo)
     sql = (
         "SELECT c.fecha, c.participaciones, c.precio, c.comision, i.nombre, i.divisa "
         "FROM compras c JOIN instrumentos i ON i.id = c.instrumento_id WHERE 1 = 1"
@@ -244,6 +261,9 @@ def aportaciones(
     if instrumento_id is not None:
         sql += " AND c.instrumento_id = ?"
         params.append(instrumento_id)
+    if tipo is not None:
+        sql += " AND i.tipo = ?"
+        params.append(tipo)
     tasas: dict = {}
     resultado = []
     filas = conn.execute(sql + " ORDER BY c.fecha", params)

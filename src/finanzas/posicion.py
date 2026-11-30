@@ -29,19 +29,15 @@ ORDER BY fecha, orden, id
 """
 
 
-def historial(
-    conn: sqlite3.Connection, instrumento_id: int, grupo_id: int | None = None
-) -> list[tuple[str, Decimal, Decimal]]:
-    """Posición tras cada operación: [(fecha AAAA-MM-DD, participaciones, invertido), ...] en
-    el orden en que se aplican. Con grupo_id solo cuentan las operaciones de ese grupo.
-
-    Lanza ValueError si en algún momento se vende más de lo que había.
-    """
+def _recorrer(conn, instrumento_id, grupo_id):
+    """Aplica las operaciones en orden y devuelve, por cada una: (movimiento, participaciones y
+    invertido antes de aplicarla, participaciones e invertido después). Es la única forma de
+    recorrer las operaciones, para que posición y ganancia realizada nunca difieran."""
     participaciones = Decimal(0)
     invertido = Decimal(0)
-    pasos = []
     for m in conn.execute(_MOVIMIENTOS, {"id": instrumento_id, "grupo": grupo_id}):
         n = Decimal(m["participaciones"])
+        antes = (participaciones, invertido)
         if m["tipo"] == "compra":
             participaciones += n
             invertido += n * Decimal(m["precio"]) + Decimal(m["comision"])
@@ -54,8 +50,46 @@ def historial(
                 )
             invertido = invertido * (participaciones - n) / participaciones
             participaciones -= n
-        pasos.append((m["fecha"], participaciones, invertido))
-    return pasos
+        yield m, antes, (participaciones, invertido)
+
+
+def historial(
+    conn: sqlite3.Connection, instrumento_id: int, grupo_id: int | None = None
+) -> list[tuple[str, Decimal, Decimal]]:
+    """Posición tras cada operación: [(fecha AAAA-MM-DD, participaciones, invertido), ...] en
+    el orden en que se aplican. Con grupo_id solo cuentan las operaciones de ese grupo.
+
+    Lanza ValueError si en algún momento se vende más de lo que había.
+    """
+    return [
+        (m["fecha"], despues[0], despues[1])
+        for m, _, despues in _recorrer(conn, instrumento_id, grupo_id)
+    ]
+
+
+def realizadas(
+    conn: sqlite3.Connection, instrumento_id: int, grupo_id: int | None = None
+) -> list[dict]:
+    """Ganancia realizada de cada venta y de cada comisión de red, con el coste medio que había
+    en ese momento: [{"fecha": AAAA-MM-DD, "ingreso", "ganancia"}, ...].
+
+    - Venta: ingreso = participaciones × precio − comisión; ganancia = ingreso − coste de lo
+      vendido.
+    - Comisión de red: ingreso 0 y ganancia = −coste de lo que sale (una pérdida).
+
+    En la divisa del instrumento. Lanza ValueError si se vende más de lo que había.
+    """
+    resultado = []
+    for m, antes, despues in _recorrer(conn, instrumento_id, grupo_id):
+        if m["tipo"] == "compra":
+            continue
+        coste = antes[1] - despues[1]
+        if m["tipo"] == "venta":
+            ingreso = Decimal(m["participaciones"]) * Decimal(m["precio"]) - Decimal(m["comision"])
+        else:
+            ingreso = Decimal(0)
+        resultado.append({"fecha": m["fecha"], "ingreso": ingreso, "ganancia": ingreso - coste})
+    return resultado
 
 
 def calcular(conn: sqlite3.Connection, instrumento_id: int, grupo_id: int | None = None) -> dict:

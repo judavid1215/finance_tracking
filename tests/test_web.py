@@ -472,3 +472,34 @@ def test_evolucion_con_instrumento_trae_las_participaciones(cliente):
     assert r["precio"]["participaciones"] == 1.0
     # sin instrumento concreto no hay precio ni participaciones
     assert cliente.get("/api/evolucion?periodo=MAX").get_json()["precio"] is None
+
+
+def test_analisis_total_con_hijos_por_grupo(cliente):
+    r = cliente.get("/api/analisis?granularidad=mes&hijos=1").get_json()
+    assert (r["granularidad"], r["divisa"], r["nivel_hijos"]) == ("mes", "EUR", "grupo")
+    [fila] = r["filas"]
+    assert fila["periodo"] == "2026-01" and fila["parcial"] is True
+    assert fila["inicio"] == "2026-01-01" and fila["total"] == pytest.approx(6.0)  # 3 part. x +2
+    assert {h["nombre"]: h["filas"][0]["total"] for h in r["hijos"]} == {
+        "Personal": pytest.approx(4.0),
+        "Pension": pytest.approx(2.0),
+    }
+
+
+def test_analisis_navega_y_valida(cliente):
+    g = next(g for g in cliente.get("/api/opciones").get_json()["grupos"] if g["nombre"] == "Pension")
+    r = cliente.get(f"/api/analisis?grupo={g['id']}&hijos=1").get_json()
+    assert (r["nivel_hijos"], [h["id"] for h in r["hijos"]]) == ("tipo", ["Cripto"])
+    r = cliente.get(f"/api/analisis?grupo={g['id']}&tipo=Cripto&granularidad=anio&hijos=1").get_json()
+    assert r["nivel_hijos"] == "instrumento" and r["filas"][0]["periodo"] == "2026"
+    inst = r["hijos"][0]["id"]
+    r = cliente.get(f"/api/analisis?instrumento={inst}&hijos=1").get_json()
+    assert (r["nivel_hijos"], r["hijos"]) == (None, [])
+    assert cliente.get("/api/analisis?granularidad=dia").status_code == 400
+    assert cliente.get("/api/analisis?tipo=Oro").status_code == 400
+
+
+def test_analisis_sin_hijos_por_defecto(cliente):
+    r = cliente.get("/api/analisis").get_json()
+    assert (r["nivel_hijos"], r["hijos"]) == (None, [])
+    assert len(r["filas"]) == 1

@@ -11,6 +11,7 @@
     <div class="pestanas" role="tablist" aria-label="Sección">
       <button role="tab" data-seccion="evolucion" aria-selected="true">Evolución</button>
       <button role="tab" data-seccion="operaciones" aria-selected="false">Operaciones</button>
+      <button role="tab" data-seccion="analisis" aria-selected="false">Análisis</button>
     </div>
     <button id="privado" type="button"></button>
     <button id="tema" type="button"></button>
@@ -58,6 +59,29 @@
     </div>
 
     <ul id="lista-ops" class="lista-ops"></ul>
+  </main>
+
+  <!-- ===== Análisis: ganancia por mes o año, de la cartera, un grupo, un tipo o un instrumento ===== -->
+  <main id="s-analisis" hidden>
+    <div id="an-grupos" class="chips" role="group" aria-label="Qué analizar"></div>
+    <p id="an-vacio" class="vacio-an" hidden></p>
+    <div id="an-detalle">
+      <div class="filtros">
+        <select id="an-tipo" aria-label="Tipo"></select>
+        <select id="an-instrumento" aria-label="Instrumento"></select>
+      </div>
+      <div class="controles-an">
+        <div class="vista" id="granularidad" role="tablist" aria-label="Periodo del análisis">
+          <button type="button" role="tab" data-gran="mes" aria-selected="true">Mensual</button>
+          <button type="button" role="tab" data-gran="anio" aria-selected="false">Anual</button>
+        </div>
+      </div>
+      <div id="an-anios" class="chips chips-anios" role="group" aria-label="Año"></div>
+      <p id="resumen-an" class="resumen-an" aria-live="polite"></p>
+      <div class="grafico-an"><canvas id="canvas-an"></canvas></div>
+      <p id="nota-an" class="nota nota-an" hidden></p>
+      <p id="mensaje-an" class="mensaje" hidden></p>
+    </div>
   </main>
 
   <!-- ===== Diálogos ===== -->
@@ -233,5 +257,6 @@
   <script src="/static/app.js"></script>
   <script src="/static/operaciones.js"></script>
   <script src="/static/aportacion.js"></script>
+  <script src="/static/analisis.js"></script>
 </body>
 </html>

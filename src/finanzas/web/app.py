@@ -6,6 +6,10 @@
 - GET /api/evolucion    ?periodo=1D|1S|1M|1A|YTD|MAX &grupo=<id> &instrumento=<id>
                         (incluye las compras del periodo, para marcarlas en el gráfico; todo va en la divisa
                         de "divisa": la del instrumento si todos los elegidos comparten una, si no EUR)
+- GET /api/analisis     ?granularidad=mes|anio &grupo=<id> &tipo=<Fondo|ETF|...> &instrumento=<id>
+                        ganancia por mes o año de lo elegido ("filas"), en la divisa de "divisa" (ver
+                        /api/evolucion). Con &hijos=1 añade, si no es un instrumento, el mismo análisis
+                        de cada elemento del nivel siguiente ("hijos": grupo > tipo > instrumento)
 - GET /api/operaciones  grupos > instrumentos (con su tipo) > operaciones (compras y ventas, con su id), para la pestaña Operaciones
 - POST /api/operaciones  añade una compra o venta; DELETE /api/operaciones/<tipo>/<id> la borra
   PUT /api/operaciones/<tipo>/<id>  edita fecha, participaciones, precio y comisión
@@ -38,6 +42,7 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, request, send_file
 
 from finanzas import (
+    analisis,
     aportacion,
     compras,
     db,
@@ -205,6 +210,53 @@ def crear_app(
                         "instrumentos": a["instrumentos"],
                     }
                     for a in r["aportaciones"]
+                ],
+            }
+        )
+
+    def _json_fila(valor):
+        if isinstance(valor, date):
+            return valor.isoformat()
+        return _num(valor) if hasattr(valor, "as_tuple") or valor is None else valor
+
+    def _filas_analisis(filas):
+        return [{k: _json_fila(v) for k, v in f.items()} for f in filas]
+
+    @app.get("/api/analisis")
+    def datos_analisis():
+        granularidad = request.args.get("granularidad", "mes")
+        if granularidad not in analisis.GRANULARIDADES:
+            abort(400, f"granularidad desconocida: {granularidad!r}")
+        grupo, instrumento = _entero("grupo"), _entero("instrumento")
+        tipo = request.args.get("tipo") or None
+        if tipo is not None and tipo not in instrumentos.TIPOS:
+            abort(400, f"tipo desconocido: {tipo!r}")
+        conn = abrir()
+        try:
+            try:
+                r = analisis.periodos(conn, granularidad, grupo, instrumento, tipo, hoy())
+                if instrumento is None and request.args.get("hijos") == "1":
+                    h = analisis.hijos(conn, granularidad, grupo, tipo, hoy())
+                else:
+                    h = {"nivel": None, "hijos": []}
+            except ValueError as e:  # p. ej. falta el tipo de cambio de una divisa
+                abort(422, str(e))
+        finally:
+            conn.close()
+        return jsonify(
+            {
+                "granularidad": granularidad,
+                "divisa": r["moneda"],
+                "filas": _filas_analisis(r["filas"]),
+                "nivel_hijos": h["nivel"],
+                "hijos": [
+                    {
+                        "id": x["id"],
+                        "nombre": x["nombre"],
+                        "divisa": x["moneda"],
+                        "filas": _filas_analisis(x["filas"]),
+                    }
+                    for x in h["hijos"]
                 ],
             }
         )

@@ -310,3 +310,30 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 .ap-resumen strong.sube { color: var(--sube); }
 .ap-resumen strong.baja { color: var(--baja); }
 .ap-grafico { flex: none; height: 240px; min-height: 0; }
+
+/* ===== Análisis ===== */
+#s-analisis { overflow-y: auto; padding-bottom: 24px; gap: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.chips button {
+  height: 36px;
+  padding: 0 16px;
+  background: var(--superficie);
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14px;
+}
+.chips button[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
+.vacio-an { margin: 40px 0; text-align: center; color: var(--suave); }
+#an-detalle { display: flex; flex-direction: column; gap: 12px; }
+#an-detalle[hidden] { display: none; }
+.chips-anios { padding-top: 0; }
+.chips-anios button { height: 30px; padding: 0 14px; font-size: 13px; }
+.chips-anios[hidden] { display: none; }
+.resumen-an { margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.resumen-an .periodo { color: var(--suave); margin-right: 6px; }
+.resumen-an strong { margin-right: 6px; }
+.grafico-an { position: relative; height: 280px; }
+.nota-an { margin: -6px 0 0; text-align: center; font-size: 12px; }
+.nota-an[hidden] { display: none; }
