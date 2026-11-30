@@ -200,7 +200,7 @@
       if (!grupo().instrumentos.length) lista.append(vacio("Este grupo no tiene operaciones."));
       tiposDelGrupo().forEach(([clave, nombre, n]) => lista.append(fila(nombre, plural(n, SINGULAR[clave] || "instrumento", PLURAL[clave] || "instrumentos"), () => { nav.t = clave; pintar(); })));
     } else if (nav.i === null) {
-      acciones.append(boton("+ Instrumento", { abrir: "d-instrumento" }, "primario"), boton("Importar CSV", { abrir: "d-csv" }));
+      acciones.append(boton("+ Instrumento", { abrir: "d-instrumento" }, "primario"));
       if (nav.t === "Accion") acciones.append(boton("Exportar todas las acciones", { exportarTipo: "Accion" }));
       grupo().instrumentos.forEach((x, k) => {
         if (x.tipo === nav.t) lista.append(fila(x.nombre, plural(x.ops.length, "operación", "operaciones"), () => { nav.i = k; pintar(); }));
