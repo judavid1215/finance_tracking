@@ -22,7 +22,12 @@ Pestaña **Análisis**: ganancia por mes o año de toda la cartera, con navegaci
 Entorno: Raspberry Pi 5 doméstica. Prioridades:
 
 - **Cifrar los backups antes de subirlos a Dropbox** (`age` o `gpg`). Mejor relación esfuerzo/efecto.
-- **Login en la app y sin exponerla a internet:** acceso por Tailscale o WireGuard, sin abrir puertos.
+- **Login en la app y sin exponerla a internet:** acceso solo por **WireGuard** (ya corre en la propia Pi). Lo único expuesto a internet es el puerto UDP de WireGuard; la app nunca.
+  - La web hoy escucha en `0.0.0.0`: pasar a escuchar solo en la IP de la interfaz `wg0` (p. ej. `10.x.x.1`) y/o en `127.0.0.1`, o bien firewall (`ufw`/`nftables`) que solo permita el puerto de la app desde la subred de la VPN. Así tampoco queda accesible desde otros equipos de la LAN doméstica.
+  - Login igualmente (defensa en profundidad: un dispositivo de la VPN comprometido no debería ver las finanzas sin credenciales).
+  - Comprobar que el router no tenga CGNAT (si lo tiene, WireGuard no recibe conexiones entrantes); DNS dinámico si la IP pública cambia.
+  - Peers con `AllowedIPs` mínimos (solo `/32` de cada dispositivo); una clave por dispositivo, para poder revocar el móvil si se pierde.
+  - Telegram y Dropbox solo hacen conexiones salientes: no interfieren con la VPN.
 - Permisos restrictivos en el archivo de BD; secretos fuera del repositorio.
 - Cifrado de la BD en reposo: descartado por ahora (poco beneficio en una Pi sin pantalla y mucha complejidad).
 
@@ -30,5 +35,5 @@ Entorno: Raspberry Pi 5 doméstica. Prioridades:
 
 Prioridad baja. Antes de decidir, aclarar qué falla de la web.
 
-- **PWA** (instalable en el móvil, pantalla completa) + Tailscale: cubre la mayoría de los casos con poco trabajo.
+- **PWA** (instalable en el móvil, pantalla completa) + WireGuard: cubre la mayoría de los casos con poco trabajo. Ojo: instalar una PWA exige **HTTPS** (contexto seguro); `http://10.x.x.1` por la VPN no vale. Opciones: reverse proxy (Caddy) en la Pi con certificado propio/CA local instalada en el móvil, o un dominio propio con certificado Let's Encrypt por DNS-01 apuntando a la IP de la VPN (sin exponer nada).
 - App de escritorio (Tauri/Electron) o móvil nativa: implica mantener otro cliente; solo si hace falta uso sin conexión o notificaciones nativas.
