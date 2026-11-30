@@ -206,7 +206,19 @@
         if (x.tipo === nav.t) lista.append(fila(x.nombre, plural(x.ops.length, "operación", "operaciones"), () => { nav.i = k; pintar(); }));
       });
     } else {
-      acciones.append(boton("+ Añadir", { abrir: "d-anadir" }, "primario"), boton("Exportar CSV", { exportar: "1" }), boton("Mover a otro grupo", { abrir: "d-mover" }), boton("Editar instrumento", { editarInstrumento: "1" }), boton("Borrar instrumento", { borrarInstrumento: "1" }, "peligro"));
+      const mas = document.createElement("div");
+      mas.className = "mas";
+      const panel = document.createElement("div");
+      panel.className = "mas-panel";
+      panel.hidden = true;
+      panel.append(boton("Exportar CSV", { exportar: "1" }), boton("Mover a otro grupo", { abrir: "d-mover" }), boton("Borrar instrumento", { borrarInstrumento: "1" }, "peligro"));
+      const disparador = boton("⋯", { masMenu: "1" });
+      disparador.setAttribute("aria-label", "Más acciones");
+      disparador.title = "Más acciones";
+      disparador.setAttribute("aria-haspopup", "true");
+      disparador.setAttribute("aria-expanded", "false");
+      mas.append(disparador, panel);
+      acciones.append(boton("+ Añadir", { abrir: "d-anadir" }, "primario"), boton("Editar instrumento", { editarInstrumento: "1" }), mas);
       instrumento().ops.forEach((o) => lista.append(filaOperacion(o)));
     }
   }
@@ -289,6 +301,22 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-editar]");
     if (b) abrirEditar(...b.dataset.editar.split(":"));
+  });
+
+  // Menú "Más": se abre con su botón y se cierra al elegir algo o al pulsar fuera
+  document.addEventListener("click", (e) => {
+    const abierto = document.querySelector(".mas-panel:not([hidden])");
+    const disparador = e.target.closest("[data-mas-menu]");
+    if (abierto && (disparador || !abierto.contains(e.target) || e.target.closest("button"))) {
+      abierto.hidden = true;
+      abierto.previousElementSibling.setAttribute("aria-expanded", "false");
+      if (disparador) return; // el segundo toque en "Más" lo cierra
+    }
+    if (disparador) {
+      const panel = disparador.nextElementSibling;
+      panel.hidden = false;
+      disparador.setAttribute("aria-expanded", "true");
+    }
   });
 
   // Abrir diálogos (los botones de acciones se crean dinámicamente: delegación)

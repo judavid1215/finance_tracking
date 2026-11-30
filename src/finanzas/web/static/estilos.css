@@ -208,6 +208,16 @@ nav button[aria-pressed="true"] {
   font-weight: 600;
 }
 .acciones button { flex: 1; }
+.acciones .mas { position: relative; flex: none; display: flex; }
+.acciones .mas > button { flex: none; width: 52px; padding: 0; font-size: 22px; line-height: 1; }
+.mas-panel {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
+  min-width: 220px; display: flex; flex-direction: column; gap: 6px; padding: 6px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.mas-panel[hidden] { display: none; }
+.acciones .mas-panel button { flex: none; width: 100%; text-align: left; }
 button.primario { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
 button.peligro { color: var(--baja); }
 button.peligro-lleno { background: var(--baja); border-color: var(--baja); color: #fff; }
