@@ -31,7 +31,18 @@ Entorno: Raspberry Pi 5 doméstica. Prioridades:
 - Permisos restrictivos en el archivo de BD; secretos fuera del repositorio.
 - Cifrado de la BD en reposo: descartado por ahora (poco beneficio en una Pi sin pantalla y mucha complejidad).
 
-## 4. App personal (no web)
+## 4. Pasivos y deudas (futuro)
+
+Hoy la app solo mide activos (inversiones). Para ver el patrimonio real habría que añadir lo que se debe.
+
+- Nuevo tipo de elemento **pasivo**: hipoteca, préstamos, tarjeta de crédito, otras deudas, con saldo pendiente, tipo de interés, cuota y fecha de fin.
+- **Patrimonio neto** = activos − pasivos, con su evolución en el tiempo (encaja en la pestaña Evolución).
+- Registrar pagos de cuota separando capital e intereses; el capital amortizado reduce la deuda y los intereses cuentan como coste.
+- Cuadro de amortización y proyección del saldo; ver el efecto de amortizaciones anticipadas.
+- Ratios útiles: deuda / activos, cuota mensual sobre ingresos.
+- Decidir al llegar: si las deudas viven en el mismo modelo de grupos/tipos con signo negativo o en tablas propias (previsiblemente lo segundo, porque su cálculo es distinto al de coste medio).
+
+## 5. App personal (no web)
 
 Prioridad baja. Antes de decidir, aclarar qué falla de la web.
 
