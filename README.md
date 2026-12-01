@@ -234,3 +234,19 @@ arranque. Una base vacía que sustituye se guarda como `<base>.antes-de-restaura
 
 Restaurar a mano una copia concreta (con la web parada): `python backup.py listar` y
 `python backup.py restaurar <nombre>`. Conviene probarlo una vez de verdad.
+### Cifrado de las copias
+
+Las copias se cifran (AES-256-GCM, clave derivada con scrypt; librería `cryptography`) **antes**
+de subirlas: Dropbox solo ve ficheros `finanzas-AAAAMMDD-HHMMSS.sqlite3.enc`. Sin `FINANZAS_CLAVE`
+no se sube nada.
+
+```powershell
+python backup.py clave                       # genera la clave; pégala en .env como FINANZAS_CLAVE=...
+python backup.py descifrar copia.sqlite3.enc [salida]  # abre una copia cifrada para leerla (SQLite en claro)
+```
+
+`restaurar` descifra solo, y con clave incorrecta no toca la base. Las copias antiguas (en claro)
+se siguen pudiendo listar y restaurar. **Guarda la clave también fuera de la Pi** (gestor de
+contraseñas): si se pierde, las copias no se pueden recuperar. La base de trabajo en el disco de
+la Pi sigue en claro (la app la necesita abierta); se protege con permisos y WireGuard.
+

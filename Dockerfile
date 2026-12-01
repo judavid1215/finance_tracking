@@ -6,7 +6,7 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # Solo las dependencias de ejecución (flask, yfinance), sin las de desarrollo
-RUN pip install "yfinance>=0.2" "flask>=3"
+RUN pip install "yfinance>=0.2" "flask>=3" "cryptography>=42"
 
 COPY src ./src
 COPY servir.py backup.py ./

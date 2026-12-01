@@ -3,6 +3,8 @@
     python backup.py autorizar        (una vez: enlaza la app de Dropbox)
     python backup.py subir            (copia la base a Dropbox y poda las antiguas;
                                       no sube nada si tus datos no han cambiado)
+    python backup.py clave            (genera la clave de cifrado para poner en .env)
+    python backup.py descifrar <copia.enc> [salida]   (abre una copia cifrada para leerla)
     python backup.py listar           (copias que hay en Dropbox)
     python backup.py restaurar [nombre]   (con la web parada; por defecto la más reciente)
 
@@ -11,12 +13,13 @@ Sale con código distinto de 0 si algo falla, para que systemd/cron lo registren
 
 import argparse
 import os
+import secrets
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # para poder importar "finanzas"
 
-from finanzas import backup  # noqa: E402
+from finanzas import backup, cifrado  # noqa: E402
 
 RUTA_DB = Path(os.environ.get("FINANZAS_DB") or Path(__file__).parent / "data" / "finanzas.sqlite3")
 
@@ -47,6 +50,10 @@ def main(argv: list[str]) -> int:
     s = sub.add_parser("subir")
     s.add_argument("--conservar", type=int, default=backup.CONSERVAR, help="copias a mantener")
     s.add_argument("--forzar", action="store_true", help="subir aunque no haya cambios")
+    sub.add_parser("clave")
+    d = sub.add_parser("descifrar")
+    d.add_argument("origen")
+    d.add_argument("salida", nargs="?")
     sub.add_parser("listar")
     r = sub.add_parser("restaurar")
     r.add_argument("nombre", nargs="?")
@@ -55,6 +62,20 @@ def main(argv: list[str]) -> int:
     try:
         if args.orden == "autorizar":
             autorizar()
+            return 0
+        if args.orden == "clave":
+            print("Añade esta línea a .env y guarda la clave también fuera de la Raspberry")
+            print("(gestor de contraseñas): sin ella las copias no se pueden recuperar.\n")
+            print(f"FINANZAS_CLAVE={secrets.token_urlsafe(32)}")
+            return 0
+        if args.orden == "descifrar":
+            frase = backup.valor_de_entorno("FINANZAS_CLAVE")
+            if not frase:
+                raise ValueError("Falta FINANZAS_CLAVE (en .env o en el entorno)")
+            origen = Path(args.origen)
+            salida = Path(args.salida) if args.salida else origen.with_suffix("")
+            cifrado.descifrar_fichero(origen, salida, frase)
+            print(f"Descifrada en {salida} (base SQLite en claro: bórrala al terminar)")
             return 0
         cfg = backup.leer_config()
         if args.orden == "subir":

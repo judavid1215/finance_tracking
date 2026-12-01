@@ -6,7 +6,9 @@ Se guarda un *refresh token* que no caduca, y de él salen los tokens de acceso 
 falta. La app de Dropbox debe ser de tipo "App folder": solo ve su carpeta.
 
 Flujo: `copia_consistente` (API de copia de SQLite, válida con la web escribiendo) -> comprobar
-integridad -> subir con nombre y fecha -> podar las más antiguas.
+integridad -> cifrar (AES-256-GCM, ver `cifrado`) -> subir con nombre y fecha -> podar las más
+antiguas. A Dropbox nunca llega la base en claro: sin `FINANZAS_CLAVE` no se sube nada. Al
+restaurar se descifra y se comprueba la integridad antes de tocar la base.
 """
 
 import base64
@@ -22,8 +24,11 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import cifrado
+
 PREFIJO = "finanzas-"
 SUFIJO = ".sqlite3"
+SUFIJO_CIFRADO = SUFIJO + ".enc"  # copias nuevas; las antiguas, en claro, se siguen leyendo
 CONSERVAR = 30  # copias que se mantienen en Dropbox
 
 _AUTORIZAR = "https://www.dropbox.com/oauth2/authorize"
@@ -87,7 +92,13 @@ def leer_config(base: Path | None = None) -> dict:
             "Dropbox no está configurado (faltan DROPBOX_APP_KEY y DROPBOX_REFRESH_TOKEN "
             "en .env): ejecuta `python backup.py autorizar`"
         )
-    return {"app_key": app_key, "refresh_token": token}
+    clave = valor_de_entorno("FINANZAS_CLAVE", base)
+    if not clave:
+        raise ValueError(
+            "Falta FINANZAS_CLAVE en .env: las copias se cifran antes de subirlas "
+            "(genera una con `python backup.py clave`)"
+        )
+    return {"app_key": app_key, "refresh_token": token, "clave": clave}
 
 
 # --- HTTP ----------------------------------------------------------------------------------
@@ -230,7 +241,11 @@ def _ruta_huella(ruta_db: Path) -> Path:
 
 def nombre_copia(ahora: datetime | None = None) -> str:
     ahora = ahora or datetime.now(UTC)
-    return f"{PREFIJO}{ahora:%Y%m%d-%H%M%S}{SUFIJO}"  # en UTC; ordena igual por nombre
+    return f"{PREFIJO}{ahora:%Y%m%d-%H%M%S}{SUFIJO_CIFRADO}"  # en UTC; ordena igual por nombre
+
+
+def _es_copia(nombre: str) -> bool:
+    return nombre.startswith(PREFIJO) and nombre.endswith((SUFIJO, SUFIJO_CIFRADO))
 
 
 def listar(cfg: dict, token: str | None = None) -> list[dict]:
@@ -244,7 +259,7 @@ def listar(cfg: dict, token: str | None = None) -> list[dict]:
     copias = [
         {"nombre": e["name"], "tamano": e.get("size", 0)}
         for e in entradas
-        if e.get(".tag") == "file" and e["name"].startswith(PREFIJO) and e["name"].endswith(SUFIJO)
+        if e.get(".tag") == "file" and _es_copia(e["name"])
     ]
     return sorted(copias, key=lambda c: c["nombre"], reverse=True)
 
@@ -272,7 +287,7 @@ def subir(
             nueva = huella(conn)
         finally:
             conn.close()
-        datos = temporal.read_bytes()
+        datos = cifrado.cifrar(temporal.read_bytes(), cfg["clave"])
     guardada = _ruta_huella(ruta_db)
     if not forzar:
         try:
@@ -346,9 +361,11 @@ def restaurar(ruta_db: Path, cfg: dict, nombre: str | None = None) -> dict:
         if not copias:
             raise ValueError("No hay copias en Dropbox")
         nombre = copias[0]["nombre"]
-    elif "/" in nombre or not (nombre.startswith(PREFIJO) and nombre.endswith(SUFIJO)):
+    elif "/" in nombre or not _es_copia(nombre):
         raise ValueError(f"Nombre de copia no válido: {nombre}")
     datos = _contenido(token, "files/download", {"path": f"/{nombre}"})
+    if cifrado.esta_cifrado(datos):
+        datos = cifrado.descifrar(datos, cfg["clave"])  # ClaveIncorrecta (ValueError) si no vale
     ruta_db = Path(ruta_db)
     ruta_db.parent.mkdir(parents=True, exist_ok=True)
     nueva = ruta_db.with_name(ruta_db.name + ".descarga")
