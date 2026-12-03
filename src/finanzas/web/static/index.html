@@ -12,6 +12,7 @@
       <button role="tab" data-seccion="evolucion" aria-selected="true">Evolución</button>
       <button role="tab" data-seccion="analisis" aria-selected="false">Análisis</button>
       <button role="tab" data-seccion="operaciones" aria-selected="false">Operaciones</button>
+      <button role="tab" data-seccion="pasivos" aria-selected="false">Pasivos</button>
     </div>
     <button id="privado" type="button"></button>
     <button id="tema" type="button"></button>
@@ -84,6 +85,89 @@
   </main>
 
   <!-- ===== Diálogos ===== -->
+  <!-- ===== Pasivos: préstamos (cuota mensual automática) y pignoraciones, por grupo ===== -->
+  <main id="s-pasivos" hidden>
+    <div id="pa-grupos" class="chips" role="group" aria-label="Grupo"></div>
+    <div class="tarjetas">
+      <div class="tarjeta"><span class="etiqueta">Deuda</span><strong id="pa-deuda">–</strong></div>
+      <div class="tarjeta"><span class="etiqueta">Cuota/mes</span><strong id="pa-cuota">–</strong></div>
+      <div class="tarjeta"><span class="etiqueta">Capital pagado</span><strong id="pa-capital">–</strong><span class="sub" id="pa-capital-sub"></span></div>
+      <div class="tarjeta"><span class="etiqueta">Intereses</span><strong id="pa-intereses">–</strong><span class="sub">pagados</span></div>
+    </div>
+    <div class="acciones"><button class="primario" type="button" data-abrir="d-pasivo">+ Pasivo</button></div>
+    <p id="pa-vacio" class="vacio-an" hidden></p>
+    <div id="pa-lista" class="pa-lista"></div>
+  </main>
+
+  <dialog id="d-pasivo">
+    <form method="dialog" class="modal">
+      <h2 id="pa-titulo">Nuevo pasivo</h2>
+      <div class="segmentado" role="group" aria-label="Tipo">
+        <label><input type="radio" name="pa-tipo" value="Prestamo" checked> Préstamo</label>
+        <label><input type="radio" name="pa-tipo" value="Pignoracion"> Pignoración</label>
+      </div>
+      <label class="campo">Nombre <input type="text" id="pa-nombre" required></label>
+      <label class="campo">Grupo <select id="pa-grupo"></select></label>
+      <div class="fila">
+        <label class="campo">Importe <input type="text" inputmode="decimal" id="pa-importe" required></label>
+        <label class="campo">Fecha de inicio <input type="date" id="pa-inicio" required></label>
+      </div>
+      <div id="pa-campos-prestamo">
+        <div class="fila">
+          <label class="campo">Interés anual (%) <input type="text" inputmode="decimal" id="pa-interes"></label>
+          <label class="campo">Años <input type="text" inputmode="decimal" id="pa-anios"></label>
+        </div>
+        <div class="segmentado" role="group" aria-label="Interés">
+          <label><input type="radio" name="pa-interes-tipo" value="fijo" checked> Fijo</label>
+          <label><input type="radio" name="pa-interes-tipo" value="variable"> Variable</label>
+        </div>
+      </div>
+      <p class="nota" id="pa-nota"></p>
+      <p class="mensaje" id="error-pasivo" hidden></p>
+      <div class="pie">
+        <button value="cancelar" formnovalidate>Cancelar</button>
+        <button class="primario" value="ok" id="crear-pasivo">Crear</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="d-pa-extra">
+    <form method="dialog" class="modal">
+      <h2 id="pa-extra-titulo">Amortización extraordinaria</h2>
+      <p class="contexto" id="pa-extra-ctx"></p>
+      <div class="fila">
+        <label class="campo">Fecha <input type="date" id="pa-extra-fecha" required></label>
+        <label class="campo">Importe <input type="text" inputmode="decimal" id="pa-extra-importe" required></label>
+      </div>
+      <div class="segmentado" role="group" aria-label="Efecto">
+        <label><input type="radio" name="pa-extra-modo" value="plazo" checked> Reducir plazo</label>
+        <label><input type="radio" name="pa-extra-modo" value="cuota"> Reducir cuota</label>
+      </div>
+      <p class="mensaje" id="error-pa-extra" hidden></p>
+      <div class="pie">
+        <button value="cancelar" formnovalidate>Cancelar</button>
+        <button class="primario" value="ok" id="guardar-pa-extra">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="d-pa-interes">
+    <form method="dialog" class="modal">
+      <h2>Cambiar interés</h2>
+      <p class="contexto" id="pa-interes-ctx"></p>
+      <div class="fila">
+        <label class="campo">Desde <input type="date" id="pa-interes-desde" required></label>
+        <label class="campo">Interés anual (%) <input type="text" inputmode="decimal" id="pa-interes-nuevo" required></label>
+      </div>
+      <p class="nota">Las cuotas desde esa fecha se recalculan con el saldo y el plazo que queden.</p>
+      <p class="mensaje" id="error-pa-interes" hidden></p>
+      <div class="pie">
+        <button value="cancelar" formnovalidate>Cancelar</button>
+        <button class="primario" value="ok" id="guardar-pa-interes">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="d-anadir">
     <form method="dialog" class="modal">
       <h2 id="titulo-anadir">Añadir operación</h2>
@@ -258,5 +342,6 @@
   <script src="/static/operaciones.js"></script>
   <script src="/static/aportacion.js"></script>
   <script src="/static/analisis.js"></script>
+  <script src="/static/pasivos.js"></script>
 </body>
 </html>

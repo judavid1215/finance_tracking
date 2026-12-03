@@ -152,6 +152,8 @@ body.privado .op [data-editar] { display: none; }
   text-align: center;
   color: var(--suave);
 }
+/* En un diálogo el mensaje de error es una línea normal: como capa taparía los botones */
+.modal .mensaje { position: static; inset: auto; display: block; padding: 0; text-align: left; color: var(--baja); font-size: 13px; }
 [hidden] { display: none !important; }
 
 nav {
@@ -350,3 +352,35 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 /* Botón "Vender todo" del diálogo de operación */
 .vender-todo { align-self: flex-start; padding: 4px 12px; background: transparent; color: var(--acento); border: 1px solid var(--acento); border-radius: 999px; font: inherit; font-size: 13px; }
 .vender-todo[hidden] { display: none; }
+
+/* ===== Pasivos ===== */
+#s-pasivos { gap: 10px; padding-bottom: 24px; overflow-y: auto; }
+.pa-lista { display: flex; flex-direction: column; gap: 8px; }
+.pa-grupo { margin: 10px 0 0; font-size: 13px; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+.pasivo { background: var(--superficie); border: 1px solid var(--borde); border-radius: 12px; }
+.pasivo > summary { list-style: none; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; cursor: pointer; }
+.pasivo > summary::-webkit-details-marker { display: none; }
+.pasivo[open] { border-color: var(--acento); }
+.pa-barra { height: 6px; border-radius: 3px; background: var(--borde); overflow: hidden; margin-top: 2px; }
+.pa-barra > div { height: 100%; background: var(--acento); }
+.pa-detalle { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
+.pa-detalle p { margin: 0; }
+.pa-movs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 140px; overflow-y: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pa-movs li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--borde); }
+.pa-x { flex: none; border: 0; background: none; color: var(--baja); font-size: 14px; cursor: pointer; padding: 0 4px; }
+.pa-grafico { position: relative; height: clamp(280px, 48dvh, 460px); }
+.pa-detalle .acciones { flex-wrap: wrap; }
+.pa-detalle .acciones button { flex: 1 1 auto; }
+.pa-x.pa-ed { color: var(--suave); }
+
+/* Con cuatro pestañas la cabecera no cabe en un móvil estrecho: letra y márgenes más pequeños */
+.pestanas, .pestanas button { min-width: 0; }
+@media (max-width: 420px) {
+  header { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .pestanas { gap: 2px; }
+  .pestanas button { font-size: 13px; padding: 0; }
+}
+
+/* Pasivos: cuatro tarjetas de resumen, dos por fila en el móvil y las cuatro en una fila si cabe */
+#s-pasivos .tarjetas { grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 640px) { #s-pasivos .tarjetas { grid-template-columns: repeat(4, 1fr); } }

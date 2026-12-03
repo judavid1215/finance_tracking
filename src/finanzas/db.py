@@ -97,6 +97,42 @@ CREATE TABLE IF NOT EXISTS tipos_cambio (
     tasa    TEXT NOT NULL CHECK (CAST(tasa AS REAL) > 0),
     PRIMARY KEY (divisa, fecha)
 );
+
+-- Pasivos (deudas) de un grupo. 'Prestamo' (hipoteca, préstamo personal): cuota mensual
+-- calculada por la app (sistema francés) desde fecha_inicio; 'Pignoracion': importe fijo sin
+-- cuotas hasta que se marca como terminada (fecha_cierre). Importes como TEXT decimal.
+CREATE TABLE IF NOT EXISTS pasivos (
+    id            INTEGER PRIMARY KEY,
+    nombre        TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(nombre) > 0),
+    grupo_id      INTEGER NOT NULL REFERENCES grupos(id),
+    tipo          TEXT NOT NULL CHECK (tipo IN ('Prestamo','Pignoracion')),
+    importe       TEXT NOT NULL CHECK (CAST(importe AS REAL) > 0),
+    fecha_inicio  TEXT NOT NULL CHECK (date(fecha_inicio) = fecha_inicio),
+    plazo_meses   INTEGER CHECK (plazo_meses IS NULL OR plazo_meses > 0),
+    variable      INTEGER NOT NULL DEFAULT 0 CHECK (variable IN (0, 1)),
+    fecha_cierre  TEXT CHECK (fecha_cierre IS NULL OR date(fecha_cierre) = fecha_cierre)
+);
+
+-- Interés anual (%) de un préstamo desde una fecha: uno al inicio y, si es variable, los cambios.
+CREATE TABLE IF NOT EXISTS pasivos_intereses (
+    pasivo_id  INTEGER NOT NULL REFERENCES pasivos(id) ON DELETE CASCADE,
+    desde      TEXT NOT NULL CHECK (date(desde) = desde),
+    interes    TEXT NOT NULL CHECK (CAST(interes AS REAL) >= 0),
+    PRIMARY KEY (pasivo_id, desde)
+);
+
+-- 'Cuota' (capital + intereses) las genera la app; 'Extraordinaria' (solo capital) la mete el
+-- usuario, con modo 'plazo' (misma cuota, termina antes) o 'cuota' (mismo plazo, cuota menor).
+CREATE TABLE IF NOT EXISTS pasivos_movimientos (
+    id         INTEGER PRIMARY KEY,
+    pasivo_id  INTEGER NOT NULL REFERENCES pasivos(id) ON DELETE CASCADE,
+    fecha      TEXT NOT NULL CHECK (date(fecha) = fecha),
+    tipo       TEXT NOT NULL CHECK (tipo IN ('Cuota','Extraordinaria')),
+    capital    TEXT NOT NULL CHECK (CAST(capital AS REAL) >= 0),
+    intereses  TEXT NOT NULL DEFAULT '0' CHECK (CAST(intereses AS REAL) >= 0),
+    modo       TEXT CHECK (modo IS NULL OR modo IN ('plazo','cuota'))
+);
+CREATE INDEX IF NOT EXISTS ix_pasivos_mov ON pasivos_movimientos(pasivo_id, fecha);
 """
 
 _VISTAS = """

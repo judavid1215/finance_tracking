@@ -274,6 +274,7 @@
       $("periodos").hidden = seccion !== "evolucion";
       $("s-operaciones").hidden = seccion !== "operaciones";
       $("s-analisis").hidden = seccion !== "analisis";
+      $("s-pasivos").hidden = seccion !== "pasivos";
       window.dispatchEvent(new CustomEvent("seccion", { detail: seccion }));
       window.dispatchEvent(new Event("resize")); // el gráfico se reajusta al volver
     });

@@ -27,6 +27,15 @@
   historial de Bitvavo (bitcoin: compras y envíos a la billetera, formato "bitvavo") o el
   formato propio exportado por la app (formato "propio")
   POST /api/importar  (multipart: archivo, grupo, nombre, ticker_yahoo) lo importa al grupo
+- GET /api/pasivos  pasivos (préstamos y pignoraciones) por grupo, con saldo, cuota, interés y
+  movimientos; al pedirlo se generan las cuotas mensuales que falten
+  PUT /api/pasivos/<id>  edita nombre, grupo, importe, inicio (y interés, años, variable) y recalcula todo
+  POST /api/pasivos  (JSON: tipo "Prestamo"|"Pignoracion", nombre, grupo, importe, fecha_inicio y,
+  en préstamos, interes, anios, variable); DELETE /api/pasivos/<id> lo borra
+  POST /api/pasivos/<id>/extraordinaria  (fecha, importe, modo "plazo"|"cuota");
+  PUT /api/pasivos/<id>/movimientos/<mov> la edita (fecha, importe, modo); DELETE la quita
+  POST /api/pasivos/<id>/interes  (desde, interes) y DELETE /api/pasivos/<id>/interes/<desde>
+  POST /api/pasivos/<id>/cerrar  (fecha, opcional: hoy) y POST /api/pasivos/<id>/reabrir
 - GET /api/aportacion/<id>  evolución de una compra concreta, en la divisa del instrumento
 
 Las cantidades salen como números normales (float): son solo para dibujar el gráfico; los
@@ -55,6 +64,7 @@ from finanzas import (
     importacion_propia,
     instrumentos,
     mercado,
+    pasivos,
     periodos,
     posicion,
     ventas,
@@ -674,5 +684,156 @@ def crear_app(
                 ],
             }
         )
+
+
+    def _fecha(valor, campo="fecha"):
+        try:
+            return date.fromisoformat(str(valor))
+        except ValueError:
+            abort(400, f"{campo} no válida")
+
+    def _cambiar_pasivo(accion):
+        """Abre la base, ejecuta `accion(conn)` y traduce los errores de validación a 422."""
+        conn = abrir()
+        try:
+            try:
+                resultado = accion(conn)
+            except (ValueError, TypeError) as e:
+                abort(422, str(e))
+        finally:
+            conn.close()
+        tras_operacion()
+        return resultado
+
+    @app.get("/api/pasivos")
+    def listar_pasivos():
+        conn = abrir()
+        try:
+            lista = pasivos.listar(conn, hoy())
+            grupos = [
+                {"id": r["id"], "nombre": r["nombre"]}
+                for r in conn.execute("SELECT id, nombre FROM grupos ORDER BY nombre")
+            ]
+        finally:
+            conn.close()
+
+        def iso(x):
+            return x.isoformat() if isinstance(x, date) else _num(x) if hasattr(x, "as_tuple") else x
+
+        def limpio(v):
+            if isinstance(v, list):
+                return [limpio(i) for i in v]
+            if isinstance(v, dict):
+                return {k: limpio(i) for k, i in v.items()}
+            return iso(v)
+
+        return jsonify({"grupos": grupos, "pasivos": limpio(lista)})
+
+    @app.post("/api/pasivos")
+    def crear_pasivo():
+        d = request.get_json(silent=True) or {}
+        fecha = _fecha(d.get("fecha_inicio"), "fecha_inicio")
+        try:
+            grupo = int(d.get("grupo"))
+        except (ValueError, TypeError):
+            abort(400, "grupo no válido")
+        if d.get("tipo") == "Prestamo":
+            def accion(conn):
+                return pasivos.anadir_prestamo(
+                    conn, d.get("nombre"), grupo, str(d.get("importe", "")), fecha,
+                    str(d.get("interes", "")), str(d.get("anios", "")),
+                    variable=bool(d.get("variable")), hoy=hoy(),
+                )
+        elif d.get("tipo") == "Pignoracion":
+            def accion(conn):
+                return pasivos.anadir_pignoracion(
+                    conn, d.get("nombre"), grupo, str(d.get("importe", "")), fecha
+                )
+        else:
+            abort(400, "tipo debe ser 'Prestamo' o 'Pignoracion'")
+        return jsonify({"id": _cambiar_pasivo(accion)}), 201
+
+    @app.put("/api/pasivos/<int:pasivo_id>")
+    def editar_pasivo(pasivo_id):
+        d = request.get_json(silent=True) or {}
+        fecha = _fecha(d.get("fecha_inicio"), "fecha_inicio")
+        try:
+            grupo = int(d.get("grupo"))
+        except (ValueError, TypeError):
+            abort(400, "grupo no válido")
+        _cambiar_pasivo(
+            lambda conn: pasivos.editar(
+                conn, pasivo_id, d.get("nombre"), grupo, str(d.get("importe", "")), fecha, hoy(),
+                interes=str(d.get("interes", "")), anios=str(d.get("anios", "")),
+                variable=bool(d.get("variable")),
+            )
+        )
+        return "", 204
+
+    @app.delete("/api/pasivos/<int:pasivo_id>")
+    def borrar_pasivo(pasivo_id):
+        if not _cambiar_pasivo(lambda conn: pasivos.borrar(conn, pasivo_id)):
+            abort(404, "No existe ese pasivo")
+        return "", 204
+
+    @app.post("/api/pasivos/<int:pasivo_id>/extraordinaria")
+    def amortizar_pasivo(pasivo_id):
+        d = request.get_json(silent=True) or {}
+        fecha = _fecha(d.get("fecha"))
+        id_ = _cambiar_pasivo(
+            lambda conn: pasivos.amortizar(
+                conn, pasivo_id, fecha, str(d.get("importe", "")), d.get("modo"), hoy()
+            )
+        )
+        return jsonify({"id": id_}), 201
+
+    @app.put("/api/pasivos/<int:pasivo_id>/movimientos/<int:mov_id>")
+    def editar_movimiento_pasivo(pasivo_id, mov_id):
+        d = request.get_json(silent=True) or {}
+        fecha = _fecha(d.get("fecha"))
+        _cambiar_pasivo(
+            lambda conn: pasivos.editar_amortizacion(
+                conn, pasivo_id, mov_id, fecha, str(d.get("importe", "")), d.get("modo"), hoy()
+            )
+        )
+        return "", 204
+
+    @app.delete("/api/pasivos/<int:pasivo_id>/movimientos/<int:mov_id>")
+    def borrar_movimiento_pasivo(pasivo_id, mov_id):
+        if not _cambiar_pasivo(
+            lambda conn: pasivos.borrar_amortizacion(conn, pasivo_id, mov_id, hoy())
+        ):
+            abort(404, "No existe esa amortización")
+        return "", 204
+
+    @app.post("/api/pasivos/<int:pasivo_id>/interes")
+    def cambiar_interes_pasivo(pasivo_id):
+        d = request.get_json(silent=True) or {}
+        desde = _fecha(d.get("desde"), "desde")
+        _cambiar_pasivo(
+            lambda conn: pasivos.cambiar_interes(conn, pasivo_id, desde, str(d.get("interes", "")), hoy())
+        )
+        return "", 204
+
+    @app.delete("/api/pasivos/<int:pasivo_id>/interes/<desde>")
+    def borrar_interes_pasivo(pasivo_id, desde):
+        fecha = _fecha(desde, "desde")
+        if not _cambiar_pasivo(
+            lambda conn: pasivos.borrar_cambio_interes(conn, pasivo_id, fecha, hoy())
+        ):
+            abort(404, "No existe ese cambio de interés")
+        return "", 204
+
+    @app.post("/api/pasivos/<int:pasivo_id>/cerrar")
+    def cerrar_pasivo(pasivo_id):
+        d = request.get_json(silent=True) or {}
+        fecha = _fecha(d["fecha"]) if d.get("fecha") else hoy()
+        _cambiar_pasivo(lambda conn: pasivos.cerrar(conn, pasivo_id, fecha, hoy()))
+        return "", 204
+
+    @app.post("/api/pasivos/<int:pasivo_id>/reabrir")
+    def reabrir_pasivo(pasivo_id):
+        _cambiar_pasivo(lambda conn: pasivos.reabrir(conn, pasivo_id, hoy()))
+        return "", 204
 
     return app

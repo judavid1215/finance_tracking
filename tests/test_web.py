@@ -549,3 +549,73 @@ def test_participaciones_que_quedan_tras_vender_todo(tmp_path):
     conn.close()
     r = crear_app(ruta).test_client().get("/api/operaciones").get_json()
     assert r["grupos"][0]["instrumentos"][0]["participaciones_actuales"] == "0"
+
+
+def test_api_pasivos_prestamo_y_pignoracion(cliente):
+    g = cliente.get("/api/opciones").get_json()["grupos"][0]["id"]
+    r = cliente.post("/api/pasivos", json={
+        "tipo": "Prestamo", "nombre": "Hipoteca", "grupo": g, "importe": "100000",
+        "fecha_inicio": "2025-07-10", "interes": "3", "anios": "20", "variable": True,
+    })
+    assert r.status_code == 201
+    pid = r.get_json()["id"]
+    r = cliente.post("/api/pasivos", json={
+        "tipo": "Pignoracion", "nombre": "Pignora", "grupo": g, "importe": "5000",
+        "fecha_inicio": "2025-01-01",
+    })
+    assert r.status_code == 201
+
+    lista = cliente.get("/api/pasivos").get_json()["pasivos"]
+    h = next(p for p in lista if p["nombre"] == "Hipoteca")
+    assert h["cuotas_pagadas"] == 6 and h["cuota"] == 554.6 and h["variable"] is True
+    assert 0 < h["saldo"] < 100000
+    assert next(p for p in lista if p["nombre"] == "Pignora")["saldo"] == 5000
+
+    assert cliente.post(f"/api/pasivos/{pid}/interes", json={"desde": "2025-12-01", "interes": "4"}).status_code == 204
+    r = cliente.post(f"/api/pasivos/{pid}/extraordinaria", json={"fecha": "2026-01-05", "importe": "10000", "modo": "plazo"})
+    assert r.status_code == 201
+    r = cliente.post(f"/api/pasivos/{pid}/extraordinaria", json={"fecha": "2026-01-05", "importe": "999999", "modo": "plazo"})
+    assert r.status_code == 422
+    assert cliente.delete(f"/api/pasivos/{pid}/movimientos/99999").status_code == 404
+    assert cliente.post(f"/api/pasivos/{pid}/cerrar", json={}).status_code == 204
+    h = next(p for p in cliente.get("/api/pasivos").get_json()["pasivos"] if p["id"] == pid)
+    assert h["saldo"] == 0
+    assert cliente.post(f"/api/pasivos/{pid}/reabrir").status_code == 204
+    assert cliente.delete(f"/api/pasivos/{pid}").status_code == 204
+    assert cliente.delete(f"/api/pasivos/{pid}").status_code == 404
+
+
+def test_api_pasivos_validacion(cliente):
+    g = cliente.get("/api/opciones").get_json()["grupos"][0]["id"]
+    assert cliente.post("/api/pasivos", json={"tipo": "X"}).status_code == 400
+    r = cliente.post("/api/pasivos", json={"tipo": "Pignoracion", "nombre": "", "grupo": g, "importe": "1", "fecha_inicio": "2025-01-01"})
+    assert r.status_code == 422
+
+
+def test_api_editar_amortizacion(cliente):
+    g = cliente.get("/api/opciones").get_json()["grupos"][0]["id"]
+    pid = cliente.post("/api/pasivos", json={
+        "tipo": "Prestamo", "nombre": "H", "grupo": g, "importe": "12000",
+        "fecha_inicio": "2025-10-01", "interes": "0", "anios": "1",
+    }).get_json()["id"]
+    mid = cliente.post(f"/api/pasivos/{pid}/extraordinaria", json={"fecha": "2025-11-15", "importe": "1000", "modo": "plazo"}).get_json()["id"]
+    url = f"/api/pasivos/{pid}/movimientos/{mid}"
+    assert cliente.put(url, json={"fecha": "2025-12-01", "importe": "500", "modo": "cuota"}).status_code == 204
+    assert cliente.put(url, json={"fecha": "2024-01-01", "importe": "500", "modo": "cuota"}).status_code == 422
+    h = cliente.get("/api/pasivos").get_json()["pasivos"][0]
+    extra = next(m for m in h["movimientos"] if m["tipo"] == "Extraordinaria")
+    assert (extra["fecha"], extra["capital"], extra["modo"]) == ("2025-12-01", 500, "cuota")
+
+
+def test_api_editar_pasivo(cliente):
+    g = cliente.get("/api/opciones").get_json()["grupos"][0]["id"]
+    pid = cliente.post("/api/pasivos", json={
+        "tipo": "Prestamo", "nombre": "H", "grupo": g, "importe": "12000",
+        "fecha_inicio": "2025-10-01", "interes": "0", "anios": "1",
+    }).get_json()["id"]
+    cuerpo = {"nombre": "Nuevo", "grupo": g, "importe": "24000", "fecha_inicio": "2025-10-01", "interes": "0", "anios": "2"}
+    assert cliente.put(f"/api/pasivos/{pid}", json=cuerpo).status_code == 204
+    h = cliente.get("/api/pasivos").get_json()["pasivos"][0]
+    assert h["nombre"] == "Nuevo" and h["importe"] == 24000 and h["cuota"] == 1000
+    assert cliente.put(f"/api/pasivos/{pid}", json={**cuerpo, "anios": "0"}).status_code == 422
+    assert cliente.put(f"/api/pasivos/{pid}", json={**cuerpo, "fecha_inicio": "mal"}).status_code == 400

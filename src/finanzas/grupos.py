@@ -82,27 +82,29 @@ def mover_instrumento(
 def borrar(conn: sqlite3.Connection, id: int) -> bool:
     """Borra un grupo por id. Devuelve True si existía.
 
-    ValueError (y no borra) si tiene compras o ventas.
+    ValueError (y no borra) si tiene compras, ventas o pasivos.
     """
     usado = conn.execute(
         "SELECT (SELECT COUNT(*) FROM compras WHERE grupo_id = :id)"
         " + (SELECT COUNT(*) FROM ventas WHERE grupo_id = :id)"
-        " + (SELECT COUNT(*) FROM envios_red WHERE grupo_id = :id)",
+        " + (SELECT COUNT(*) FROM envios_red WHERE grupo_id = :id)"
+        " + (SELECT COUNT(*) FROM pasivos WHERE grupo_id = :id)",
         {"id": id},
     ).fetchone()[0]
     if usado:
-        raise ValueError("El grupo tiene compras o ventas: no se puede borrar")
+        raise ValueError("El grupo tiene compras, ventas o pasivos: no se puede borrar")
     cur = conn.execute("DELETE FROM grupos WHERE id = ?", (id,))
     conn.commit()
     return cur.rowcount == 1
 
 
 def borrar_con_operaciones(conn: sqlite3.Connection, id: int) -> bool:
-    """Borra un grupo y todas sus compras y ventas (los instrumentos se conservan).
+    """Borra un grupo y todas sus compras, ventas y pasivos (los instrumentos se conservan).
 
     Todo junto o nada. Devuelve True si existía. Es irreversible.
     """
     try:
+        conn.execute("DELETE FROM pasivos WHERE grupo_id = ?", (id,))  # sus movimientos, en cascada
         conn.execute("DELETE FROM envios_red WHERE grupo_id = ?", (id,))
         conn.execute("DELETE FROM ventas WHERE grupo_id = ?", (id,))
         conn.execute("DELETE FROM compras WHERE grupo_id = ?", (id,))
