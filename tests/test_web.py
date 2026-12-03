@@ -619,3 +619,23 @@ def test_api_editar_pasivo(cliente):
     assert h["nombre"] == "Nuevo" and h["importe"] == 24000 and h["cuota"] == 1000
     assert cliente.put(f"/api/pasivos/{pid}", json={**cuerpo, "anios": "0"}).status_code == 422
     assert cliente.put(f"/api/pasivos/{pid}", json={**cuerpo, "fecha_inicio": "mal"}).status_code == 400
+
+
+def test_evolucion_patrimonio_neto_con_pasivos(tmp_path):
+    from finanzas import pasivos
+
+    ruta = tmp_path / "t.sqlite3"
+    conn = db.conectar(str(ruta))
+    a = instrumentos.anadir(conn, "Fondo A", "cripto", "EUR")
+    compras.anadir(conn, a, date(2026, 1, 1), "3", "10")
+    for dia, precio in ((1, "10"), (10, "12")):
+        precios.anadir(conn, a, date(2026, 1, dia), precio)
+    pasivos.anadir_pignoracion(conn, "Garantia", grupos.por_defecto(conn), "10", date(2026, 1, 5))
+    conn.close()
+    cl = crear_app(ruta, hoy=lambda: date(2026, 1, 10)).test_client()
+    r = cl.get("/api/evolucion?periodo=MAX").get_json()
+    assert r["hay_deuda"] is True
+    assert [(p["deuda"], p["neto"]) for p in r["puntos"]] == [(0.0, 30.0), (10.0, 26.0)]
+    # Con un instrumento concreto no se restan pasivos
+    r = cl.get(f"/api/evolucion?periodo=MAX&instrumento={a}").get_json()
+    assert r["hay_deuda"] is False and r["puntos"][0]["neto"] is None

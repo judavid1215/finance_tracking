@@ -2,7 +2,7 @@
 
 const ETIQUETAS_PERIODO = { "1D": "Día", "1S": "1S", "1M": "1M", "1A": "1A", YTD: "YTD", MAX: "Máx" };
 
-const estado = { periodo: "1M", vista: "valor", grupo: "todos", instrumento: "todos", tema: "auto", ocultas: [], privado: false };
+const estado = { periodo: "1M", vista: "valor", grupo: "todos", instrumento: "todos", tema: "auto", ocultas: [], privado: false, neto: false };
 // Modo privado: oculta importes y participaciones en toda la app (los precios y los % se ven).
 const OCULTO = "•••••";
 // Envuelve un formateador de importes: con el modo privado activo devuelve OCULTO en vez del número.
@@ -145,6 +145,20 @@ function aplicarPrivacidad() {
   b.title = texto;
 }
 
+// Botón de patrimonio neto (junto al de privacidad): solo en Evolución, vista Valor y con deuda.
+const BALANZA = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M7 21h10M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></svg>';
+let seccionActual = "evolucion";
+function pintarNeto() {
+  const b = $("neto");
+  b.hidden = !(seccionActual === "evolucion" && estado.vista === "valor" && ultimosDatos && ultimosDatos.hay_deuda);
+  b.innerHTML = BALANZA;
+  estado.neto = estado.neto === true;
+  const texto = estado.neto ? "Patrimonio neto visible: toca para quitarlo" : "Mostrar patrimonio neto (activos − deuda)";
+  b.setAttribute("aria-label", texto);
+  b.setAttribute("aria-pressed", String(estado.neto));
+  b.title = texto;
+}
+
 function mostrarMensaje(texto) {
   $("mensaje").textContent = texto || "";
   $("mensaje").hidden = !texto;
@@ -165,6 +179,7 @@ function pintarTarjetas(r) {
       ? "" :` · ${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 8 }).format(pc.participaciones)} part.`;
     pr.textContent = `Participación: ${div.format(pc.valor)} (${cuando})${part}`;
   }
+  pintarNeto();
   $("t-invertido").textContent = res ? `Invertido ${euros.format(res.invertido)}` : "";
   const g = $("t-ganancia"), p = $("t-rentab");
   g.textContent = res ? conSigno(res.ganancia) : "–";
@@ -210,6 +225,10 @@ function configuracion() {
     datasets = [
       { label: "Valor", hidden: oculta("Valor"), data: r.puntos.map((p) => p.valor), borderColor: css("--acento"), borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15 },
       { label: "Invertido", hidden: oculta("Invertido"), data: r.puntos.map((p) => p.invertido), borderColor: css("--suave"), borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 0, stepped: true },
+      // Solo con el botón de patrimonio neto activo (y deuda en lo que se mira).
+      ...(r.hay_deuda && estado.neto
+        ? [{ label: "Patrimonio neto", hidden: oculta("Patrimonio neto"), data: r.puntos.map((p) => p.neto), borderColor: css("--sube"), borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.15 }]
+        : []),
       ...marcas("valor", css("--acento")),
     ];
     formatoY = (v) => euros.format(v);
@@ -255,7 +274,8 @@ function configuracion() {
             label: formatoTooltip,
             afterBody: (items) => {
               const p = r.puntos[items[0].dataIndex];
-              return estado.vista === "valor" ? [`Ganancia: ${conSigno(p.ganancia)}`] : [`Ganancia: ${conSigno(p.ganancia)}`, `Valor: ${eurosFino.format(p.valor)}`];
+              if (estado.vista === "valor") return r.hay_deuda && estado.neto ? [`Ganancia: ${conSigno(p.ganancia)}`, `Deuda: ${eurosFino.format(p.deuda)}`] : [`Ganancia: ${conSigno(p.ganancia)}`];
+              return [`Ganancia: ${conSigno(p.ganancia)}`, `Valor: ${eurosFino.format(p.valor)}`];
             },
           },
         },
@@ -351,6 +371,13 @@ async function iniciar() {
     pintarGrafico();
     window.dispatchEvent(new Event("privacidad")); // Operaciones y Aportación se repintan
   });
+  $("neto").addEventListener("click", () => {
+    estado.neto = !estado.neto;
+    guardar();
+    pintarNeto();
+    pintarGrafico();
+  });
+  window.addEventListener("seccion", (e) => { seccionActual = e.detail; pintarNeto(); });
   $("tema").addEventListener("click", () => {
     const orden = Object.keys(TEMAS);
     estado.tema = orden[(orden.indexOf(estado.tema) + 1) % orden.length];
@@ -394,6 +421,7 @@ async function iniciar() {
     if (!b) return;
     estado.vista = b.dataset.vista;
     marcarVista();
+    pintarNeto();
     guardar();
     pintarGrafico();
   });

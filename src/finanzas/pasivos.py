@@ -14,6 +14,7 @@ unos céntimos de lo que cobre el banco. Importes en Decimal, a céntimos.
 
 import calendar
 import sqlite3
+from bisect import bisect_right
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -426,6 +427,48 @@ def saldo(conn: sqlite3.Connection, pasivo_id: int, fecha: date) -> Decimal:
         Decimal(0),
     )
     return max(importe - pagado, Decimal(0))
+
+
+def saldos(conn: sqlite3.Connection, grupo_id: int | None = None):
+    """Función dia -> deuda total pendiente a final de ese día (en euros), de todos los pasivos o
+    solo de los de un grupo. Mismas reglas que `saldo`, pero lee los datos una sola vez, para
+    poder evaluarla en cada día de una serie. Las cuotas que haya guardadas son las que cuentan
+    (`listar` / `sincronizar_todos` las mantienen al día)."""
+    sql = "SELECT id, tipo, importe, fecha_inicio, fecha_cierre FROM pasivos"
+    params = ()
+    if grupo_id is not None:
+        sql += " WHERE grupo_id = ?"
+        params = (grupo_id,)
+    pasivos_ = []
+    for p in conn.execute(sql, params).fetchall():
+        pagos = [
+            (r["fecha"], Decimal(r["capital"]))
+            for r in conn.execute(
+                "SELECT fecha, capital FROM pasivos_movimientos WHERE pasivo_id = ? ORDER BY fecha",
+                (p["id"],),
+            )
+        ]
+        fechas, acumulado, total = [], [], Decimal(0)
+        for f, c in pagos:
+            total += c
+            fechas.append(f)
+            acumulado.append(total)
+        pasivos_.append((p["tipo"], Decimal(p["importe"]), p["fecha_inicio"], p["fecha_cierre"], fechas, acumulado))
+
+    def deuda(dia: date) -> Decimal:
+        iso = dia.isoformat()
+        suma = Decimal(0)
+        for tipo, importe, inicio, cierre, fechas, acumulado in pasivos_:
+            if iso < inicio or (cierre and iso >= cierre):
+                continue
+            if tipo == "Pignoracion":
+                suma += importe
+                continue
+            i = bisect_right(fechas, iso)
+            suma += max(importe - (acumulado[i - 1] if i else Decimal(0)), Decimal(0))
+        return suma
+
+    return deuda
 
 
 def listar(conn: sqlite3.Connection, hoy: date) -> list[dict]:

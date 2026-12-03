@@ -265,3 +265,18 @@ def test_editar_pignoracion(conn, grupo):
     pasivos.editar(conn, pid, "Pignora 2", otro, "7000", date(2026, 2, 1), date(2026, 6, 1))
     (p,) = pasivos.listar(conn, date(2026, 6, 1))
     assert (p["nombre"], p["grupo_id"], p["importe"], p["saldo"]) == ("Pignora 2", otro, Decimal(7000), Decimal(7000))
+
+
+def test_saldos_por_dia_y_grupo(conn, grupo):
+    otro = grupos.anadir(conn, "Otro")
+    pasivos.anadir_prestamo(conn, "Personal", grupo, "1200", date(2026, 1, 10), "0", "1", hoy=date(2026, 4, 9))
+    pasivos.anadir_pignoracion(conn, "Pignorado", otro, "500", date(2026, 3, 1))
+    todo, solo_otro = pasivos.saldos(conn), pasivos.saldos(conn, otro)
+    assert todo(date(2026, 1, 9)) == Decimal(0)
+    assert todo(date(2026, 1, 10)) == Decimal("1200.00")
+    assert todo(date(2026, 3, 10)) == Decimal("1000.00") + Decimal(500)  # 2 cuotas pagadas
+    assert solo_otro(date(2026, 2, 28)) == Decimal(0)
+    assert solo_otro(date(2026, 3, 10)) == Decimal(500)
+    # Coincide con saldo() de cada pasivo
+    ids = [r[0] for r in conn.execute("SELECT id FROM pasivos")]
+    assert todo(date(2026, 4, 9)) == sum(pasivos.saldo(conn, i, date(2026, 4, 9)) for i in ids)

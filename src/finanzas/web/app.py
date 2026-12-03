@@ -158,6 +158,12 @@ def crear_app(
                 else:
                     filas = evolucion.serie(conn, grupo, instrumento)
                     compras = evolucion.aportaciones(conn, grupo, instrumento)
+                # Los pasivos están en euros y no se atribuyen a un instrumento: solo se
+                # restan cuando se mira una cartera o un grupo en euros.
+                deuda = None
+                if instrumento is None and divisa == "EUR":
+                    pasivos.sincronizar_todos(conn, hoy())
+                    deuda = pasivos.saldos(conn, grupo)
             except ValueError as e:  # p. ej. falta el tipo de cambio de una divisa
                 abort(422, str(e))
         finally:
@@ -201,9 +207,15 @@ def crear_app(
                 conn.close()
             if f:
                 precio = {"fecha": f[0], "valor": float(f[1]), "divisa": f[2], "participaciones": _num(part)}
+        deudas = []
+        for p in r["puntos"]:
+            dia = p["fecha"].date() if isinstance(p["fecha"], datetime) else p["fecha"]
+            deudas.append(deuda(dia) if deuda else None)
+        hay_deuda = any(d for d in deudas)
         return jsonify(
             {
                 "precio": precio,
+                "hay_deuda": hay_deuda,
                 "periodo": periodo.upper(),
                 "divisa": divisa,
                 "desde": r["desde"] and r["desde"].isoformat(),
@@ -216,8 +228,10 @@ def crear_app(
                         "invertido": _num(p["invertido"]),
                         "ganancia": _num(p["ganancia"]),
                         "rentabilidad": _num(p["rentabilidad"]),
+                        "deuda": _num(d) if hay_deuda else None,
+                        "neto": _num(p["valor"] - d) if hay_deuda else None,
                     }
-                    for p in r["puntos"]
+                    for p, d in zip(r["puntos"], deudas)
                 ],
                 "aportaciones": [
                     {
