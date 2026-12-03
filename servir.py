@@ -103,6 +103,11 @@ def tras_importar() -> None:
     actualizar()
 
 
+def tras_operacion() -> None:
+    """Después de crear, editar o borrar una compra o venta: copia en segundo plano."""
+    threading.Thread(target=copiar, daemon=True).start()
+
+
 def _bucle(parar: threading.Event) -> None:
     """Una actualización cada INTERVALO segundos contados desde que empieza la anterior (si una
     dura más que el intervalo, la siguiente empieza nada más acabar)."""
@@ -118,6 +123,11 @@ if __name__ == "__main__":
     print("Actualizando precios antes de arrancar (puede tardar)...")
     actualizar()
     threading.Thread(target=_bucle, args=(threading.Event(),), daemon=True).start()
-    crear_app(RUTA_DB, actualizado=lambda: ultima["hora"], tras_importar=tras_importar).run(
+    crear_app(
+        RUTA_DB,
+        actualizado=lambda: ultima["hora"],
+        tras_importar=tras_importar,
+        tras_operacion=tras_operacion,
+    ).run(
         host="0.0.0.0", port=puerto
     )

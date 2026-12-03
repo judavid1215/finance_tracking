@@ -254,6 +254,31 @@ def test_importar_csv_actualiza_precios_despues(tmp_path):
     assert llamadas == [1]  # si falla no se actualiza
 
 
+def test_operaciones_lanzan_la_copia_solo_si_salen_bien(tmp_path):
+    ruta = tmp_path / "t.sqlite3"
+    conn = db.conectar(str(ruta))
+    inst = instrumentos.anadir(conn, "Fondo A", "cripto", "EUR")
+    grupo = grupos.anadir(conn, "Pension")
+    conn.close()
+    llamadas = []
+    c = crear_app(ruta, tras_operacion=lambda: llamadas.append(1)).test_client()
+    cuerpo = {"tipo": "compra", "instrumento": inst, "grupo": grupo, "fecha": "2026-01-08",
+              "participaciones": "2", "precio": "10"}
+
+    assert c.post("/api/operaciones", json={**cuerpo, "participaciones": "-1"}).status_code == 422
+    assert llamadas == []  # si falla no se copia
+
+    nuevo = c.post("/api/operaciones", json=cuerpo).get_json()["id"]
+    assert llamadas == [1]
+    editar = {k: cuerpo[k] for k in ("fecha", "participaciones", "precio")}
+    assert c.put(f"/api/operaciones/compra/{nuevo}", json={**editar, "precio": "11"}).status_code == 204
+    assert llamadas == [1, 1]
+    assert c.delete(f"/api/operaciones/compra/{nuevo}").status_code == 204
+    assert llamadas == [1, 1, 1]
+    assert c.delete(f"/api/operaciones/compra/{nuevo}").status_code == 404
+    assert llamadas == [1, 1, 1]
+
+
 def test_crear_y_borrar_grupo(cliente):
     r = cliente.post("/api/grupos", json={"nombre": "Nuevo"})
     assert r.status_code == 201

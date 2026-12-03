@@ -76,12 +76,18 @@ def _entero(nombre: str) -> int | None:
 
 
 def crear_app(
-    ruta_db: str | Path, hoy=date.today, actualizado=lambda: None, tras_importar=lambda: None
+    ruta_db: str | Path,
+    hoy=date.today,
+    actualizado=lambda: None,
+    tras_importar=lambda: None,
+    tras_operacion=lambda: None,
 ) -> Flask:
     """`hoy` es una función (para poder fijar la fecha en los tests). `actualizado` devuelve
     cuándo se actualizaron los precios por última vez (texto ISO en UTC) o None si no se sabe.
     `tras_importar` se llama después de importar un CSV (sin argumentos, ya con los datos
-    guardados): el servidor lo usa para bajar enseguida el histórico y los precios del fondo."""
+    guardados): el servidor lo usa para bajar enseguida el histórico y los precios del fondo.
+    `tras_operacion` se llama después de crear, editar o borrar una compra o venta (el servidor
+    lo usa para lanzar la copia de seguridad)."""
     app = Flask(__name__, static_folder="static", static_url_path="/static")
 
     def abrir():
@@ -336,6 +342,7 @@ def crear_app(
                 abort(422, "El instrumento o el grupo no existen")
         finally:
             conn.close()
+        tras_operacion()
         return jsonify({"id": id_}), 201
 
     @app.put("/api/operaciones/<tipo>/<int:op_id>")
@@ -362,6 +369,7 @@ def crear_app(
             conn.close()
         if not existia:
             abort(404, "No existe esa operación")
+        tras_operacion()
         return "", 204
 
     @app.delete("/api/operaciones/<tipo>/<int:op_id>")
@@ -379,6 +387,7 @@ def crear_app(
             conn.close()
         if not existia:
             abort(404, "No existe esa operación")
+        tras_operacion()
         return "", 204
 
     def _csv_subido():
