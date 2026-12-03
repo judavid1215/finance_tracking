@@ -11,5 +11,6 @@ services:
       TZ: Europe/Madrid
       DROPBOX_APP_KEY: ${DROPBOX_APP_KEY:-}
       DROPBOX_REFRESH_TOKEN: ${DROPBOX_REFRESH_TOKEN:-}
+      FINANZAS_CLAVE: ${FINANZAS_CLAVE:-}
     volumes:
       - ./data:/app/data
