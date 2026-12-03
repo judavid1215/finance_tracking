@@ -110,6 +110,8 @@ body.privado .op [data-editar] { display: none; }
 }
 .etiqueta { font-size: 11px; color: var(--suave); }
 .tarjeta strong { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tarjeta-neto { grid-column: 1 / -1; }
+.tarjeta-neto[hidden] { display: none; }
 .tarjeta .sub { font-size: 11px; color: var(--suave); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sube { color: var(--sube); }
 .baja { color: var(--baja); }

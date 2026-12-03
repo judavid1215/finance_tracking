@@ -180,6 +180,14 @@ function pintarTarjetas(r) {
     pr.textContent = `Participación: ${div.format(pc.valor)} (${cuando})${part}`;
   }
   pintarNeto();
+  // Patrimonio neto (activos − deuda) al final del periodo, solo con el botón activo.
+  const ult = r && r.hay_deuda && r.puntos.length ? r.puntos[r.puntos.length - 1] : null;
+  const verNeto = estado.neto && estado.vista === "valor" && ult && ult.neto !== null;
+  $("t-neto-caja").hidden = !verNeto;
+  if (verNeto) {
+    $("t-neto").textContent = euros.format(ult.neto);
+    $("t-deuda").textContent = `Valor ${euros.format(ult.valor)} − deuda ${euros.format(ult.deuda)}`;
+  }
   $("t-invertido").textContent = res ? `Invertido ${euros.format(res.invertido)}` : "";
   const g = $("t-ganancia"), p = $("t-rentab");
   g.textContent = res ? conSigno(res.ganancia) : "–";
@@ -375,6 +383,7 @@ async function iniciar() {
     estado.neto = !estado.neto;
     guardar();
     pintarNeto();
+    if (ultimosDatos) pintarTarjetas(ultimosDatos);
     pintarGrafico();
   });
   window.addEventListener("seccion", (e) => { seccionActual = e.detail; pintarNeto(); });
@@ -422,6 +431,7 @@ async function iniciar() {
     estado.vista = b.dataset.vista;
     marcarVista();
     pintarNeto();
+    if (ultimosDatos) pintarTarjetas(ultimosDatos);
     guardar();
     pintarGrafico();
   });
