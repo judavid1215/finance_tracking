@@ -280,3 +280,28 @@ def test_saldos_por_dia_y_grupo(conn, grupo):
     # Coincide con saldo() de cada pasivo
     ids = [r[0] for r in conn.execute("SELECT id FROM pasivos")]
     assert todo(date(2026, 4, 9)) == sum(pasivos.saldo(conn, i, date(2026, 4, 9)) for i in ids)
+
+
+def test_porcentaje_de_deuda_solo_afecta_a_mi_parte(conn, grupo):
+    hoy = date(2024, 3, 15)
+    pid = pasivos.anadir_prestamo(
+        conn, "Hipoteca", grupo, "100000", date(2024, 1, 15), "3", "10", porcentaje="85", hoy=hoy
+    )
+    propio = pasivos.anadir_prestamo(conn, "Coche", grupo, "10000", date(2024, 1, 15), "3", "5", hoy=hoy)
+    lista = {p["nombre"]: p for p in pasivos.listar(conn, hoy)}
+    assert lista["Hipoteca"]["porcentaje"] == Decimal(85)
+    assert lista["Coche"]["porcentaje"] == Decimal(100)
+    # Las cifras del pasivo son las del banco (100 %)
+    assert lista["Hipoteca"]["saldo"] == pasivos.saldo(conn, pid, hoy)
+    deuda = pasivos.saldos(conn)(hoy)
+    esperado = lista["Hipoteca"]["saldo"] * Decimal("0.85") + lista["Coche"]["saldo"]
+    assert deuda == esperado
+    pasivos.editar(conn, pid, "Hipoteca", grupo, "100000", date(2024, 1, 15), hoy,
+                   interes="3", anios="10", porcentaje="")
+    assert pasivos.saldos(conn)(hoy) == lista["Hipoteca"]["saldo"] + lista["Coche"]["saldo"]
+
+
+def test_porcentaje_no_valido(conn, grupo):
+    for malo in ("0", "-5", "101", "abc"):
+        with pytest.raises(ValueError):
+            pasivos.anadir_prestamo(conn, "X", grupo, "1000", date(2024, 1, 1), "3", "1", porcentaje=malo)

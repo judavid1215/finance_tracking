@@ -110,7 +110,11 @@ CREATE TABLE IF NOT EXISTS pasivos (
     fecha_inicio  TEXT NOT NULL CHECK (date(fecha_inicio) = fecha_inicio),
     plazo_meses   INTEGER CHECK (plazo_meses IS NULL OR plazo_meses > 0),
     variable      INTEGER NOT NULL DEFAULT 0 CHECK (variable IN (0, 1)),
-    fecha_cierre  TEXT CHECK (fecha_cierre IS NULL OR date(fecha_cierre) = fecha_cierre)
+    fecha_cierre  TEXT CHECK (fecha_cierre IS NULL OR date(fecha_cierre) = fecha_cierre),
+    -- Parte de la deuda que es mía (%), p. ej. 85 en una hipoteca compartida. Los importes del
+    -- pasivo son siempre los del banco (100 %); el % solo se aplica al sumar deuda y patrimonio.
+    porcentaje    TEXT NOT NULL DEFAULT '100'
+                  CHECK (CAST(porcentaje AS REAL) > 0 AND CAST(porcentaje AS REAL) <= 100)
 );
 
 -- Interés anual (%) de un préstamo desde una fecha: uno al inicio y, si es variable, los cambios.
@@ -219,6 +223,7 @@ def conectar(ruta: str | Path) -> sqlite3.Connection:
     _comprobar_grupos(conn, ruta)
     _anadir_comision_si_falta(conn)
     _anadir_ticker_yahoo_si_falta(conn)
+    _anadir_porcentaje_si_falta(conn)
     conn.executescript(_VISTAS)
     return conn
 
@@ -233,6 +238,17 @@ def _comprobar_grupos(conn: sqlite3.Connection, ruta) -> None:
                 f"La base {ruta} es anterior a los grupos (a {tabla} le falta grupo_id): "
                 "bórrala y vuelve a importar los datos"
             )
+
+
+def _anadir_porcentaje_si_falta(conn: sqlite3.Connection) -> None:
+    """Bases creadas antes del % de deuda: añade la columna (los pasivos viejos, al 100 %)."""
+    columnas = [c["name"] for c in conn.execute("PRAGMA table_info(pasivos)")]
+    if "porcentaje" not in columnas:
+        conn.execute(
+            "ALTER TABLE pasivos ADD COLUMN porcentaje TEXT NOT NULL DEFAULT '100' "
+            "CHECK (CAST(porcentaje AS REAL) > 0 AND CAST(porcentaje AS REAL) <= 100)"
+        )
+        conn.commit()
 
 
 def _anadir_ticker_yahoo_si_falta(conn: sqlite3.Connection) -> None:

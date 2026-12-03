@@ -56,6 +56,16 @@ def _meses_con_cuota(saldo: Decimal, interes_anual: Decimal, cuota: Decimal) -> 
     return max(1, int(n.to_integral_value(rounding="ROUND_CEILING")))
 
 
+def _porcentaje(valor) -> Decimal:
+    """% de la deuda que es mío (0 < % <= 100). Vacío = 100."""
+    if valor is None or str(valor).strip() == "":
+        return Decimal(100)
+    p = _decimal(valor, "% de la deuda")
+    if p > 100:
+        raise ValueError("% de la deuda: no puede pasar de 100")
+    return p
+
+
 def _leer(conn: sqlite3.Connection, pasivo_id: int) -> sqlite3.Row:
     fila = conn.execute("SELECT * FROM pasivos WHERE id = ?", (pasivo_id,)).fetchone()
     if fila is None:
@@ -181,18 +191,22 @@ def anadir_prestamo(
     anios,
     variable: bool = False,
     hoy: date | None = None,
+    porcentaje=None,
 ) -> int:
-    """Crea un préstamo y genera sus cuotas hasta `hoy`. `anios` puede ser decimal (2,5 = 30 meses)."""
+    """Crea un préstamo y genera sus cuotas hasta `hoy`. `anios` puede ser decimal (2,5 = 30 meses).
+    `porcentaje`: parte de la deuda que es mía (por defecto 100)."""
     nombre, importe = _comun(conn, nombre, grupo_id, importe, fecha_inicio)
     interes = _decimal(interes, "interés", permitir_cero=True)
+    porcentaje = _porcentaje(porcentaje)
     meses = int((_decimal(anios, "años") * 12).to_integral_value(rounding=ROUND_HALF_UP))
     if meses < 1:
         raise ValueError("años: el plazo mínimo es 1 mes")
     try:
         cur = conn.execute(
-            "INSERT INTO pasivos (nombre, grupo_id, tipo, importe, fecha_inicio, plazo_meses, variable) "
-            "VALUES (?, ?, 'Prestamo', ?, ?, ?, ?)",
-            (nombre, grupo_id, str(importe), fecha_inicio.isoformat(), meses, int(bool(variable))),
+            "INSERT INTO pasivos (nombre, grupo_id, tipo, importe, fecha_inicio, plazo_meses, variable, "
+            "porcentaje) VALUES (?, ?, 'Prestamo', ?, ?, ?, ?, ?)",
+            (nombre, grupo_id, str(importe), fecha_inicio.isoformat(), meses, int(bool(variable)),
+             str(porcentaje)),
         )
     except sqlite3.IntegrityError:
         conn.rollback()
@@ -234,6 +248,7 @@ def editar(
     interes=None,
     anios=None,
     variable: bool = False,
+    porcentaje=None,
 ) -> None:
     """Cambia los datos de un pasivo y recalcula todo (cuotas incluidas). Las amortizaciones
     extraordinarias y los cambios de interés se conservan: si los nuevos datos los dejan sin
@@ -245,6 +260,7 @@ def editar(
     inicio_viejo = p["fecha_inicio"]
     try:
         meses = None
+        pct = _porcentaje(porcentaje) if prestamo else Decimal(100)
         if prestamo:
             interes = _decimal(interes, "interés", permitir_cero=True)
             meses = int((_decimal(anios, "años") * 12).to_integral_value(rounding=ROUND_HALF_UP))
@@ -254,8 +270,9 @@ def editar(
             raise ValueError("La fecha de inicio es posterior a la de cierre")
         conn.execute(
             "UPDATE pasivos SET nombre = ?, grupo_id = ?, importe = ?, fecha_inicio = ?, "
-            "plazo_meses = ?, variable = ? WHERE id = ?",
-            (nombre, grupo_id, str(importe), fecha_inicio.isoformat(), meses, int(bool(variable)), pasivo_id),
+            "plazo_meses = ?, variable = ?, porcentaje = ? WHERE id = ?",
+            (nombre, grupo_id, str(importe), fecha_inicio.isoformat(), meses, int(bool(variable)),
+             str(pct), pasivo_id),
         )
         if prestamo:
             cambios = [
@@ -434,7 +451,7 @@ def saldos(conn: sqlite3.Connection, grupo_id: int | None = None):
     solo de los de un grupo. Mismas reglas que `saldo`, pero lee los datos una sola vez, para
     poder evaluarla en cada día de una serie. Las cuotas que haya guardadas son las que cuentan
     (`listar` / `sincronizar_todos` las mantienen al día)."""
-    sql = "SELECT id, tipo, importe, fecha_inicio, fecha_cierre FROM pasivos"
+    sql = "SELECT id, tipo, importe, fecha_inicio, fecha_cierre, porcentaje FROM pasivos"
     params = ()
     if grupo_id is not None:
         sql += " WHERE grupo_id = ?"
@@ -453,19 +470,23 @@ def saldos(conn: sqlite3.Connection, grupo_id: int | None = None):
             total += c
             fechas.append(f)
             acumulado.append(total)
-        pasivos_.append((p["tipo"], Decimal(p["importe"]), p["fecha_inicio"], p["fecha_cierre"], fechas, acumulado))
+        pasivos_.append((
+            p["tipo"], Decimal(p["importe"]), p["fecha_inicio"], p["fecha_cierre"], fechas, acumulado,
+            Decimal(p["porcentaje"]) / 100,
+        ))
 
     def deuda(dia: date) -> Decimal:
+        """Mi parte de la deuda (cada pasivo según su % de deuda)."""
         iso = dia.isoformat()
         suma = Decimal(0)
-        for tipo, importe, inicio, cierre, fechas, acumulado in pasivos_:
+        for tipo, importe, inicio, cierre, fechas, acumulado, parte in pasivos_:
             if iso < inicio or (cierre and iso >= cierre):
                 continue
             if tipo == "Pignoracion":
-                suma += importe
+                suma += importe * parte
                 continue
             i = bisect_right(fechas, iso)
-            suma += max(importe - (acumulado[i - 1] if i else Decimal(0)), Decimal(0))
+            suma += max(importe - (acumulado[i - 1] if i else Decimal(0)), Decimal(0)) * parte
         return suma
 
     return deuda
@@ -490,6 +511,7 @@ def listar(conn: sqlite3.Connection, hoy: date) -> list[dict]:
             "fecha_inicio": date.fromisoformat(p["fecha_inicio"]),
             "fecha_cierre": date.fromisoformat(p["fecha_cierre"]) if p["fecha_cierre"] else None,
             "saldo": saldo(conn, p["id"], hoy),
+            "porcentaje": Decimal(p["porcentaje"]),
             "movimientos": [],
         }
         if p["tipo"] == "Prestamo":

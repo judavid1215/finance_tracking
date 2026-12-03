@@ -757,6 +757,7 @@ def crear_app(
                     conn, d.get("nombre"), grupo, str(d.get("importe", "")), fecha,
                     str(d.get("interes", "")), str(d.get("anios", "")),
                     variable=bool(d.get("variable")), hoy=hoy(),
+                    porcentaje=str(d.get("porcentaje", "")),
                 )
         elif d.get("tipo") == "Pignoracion":
             def accion(conn):
@@ -779,7 +780,7 @@ def crear_app(
             lambda conn: pasivos.editar(
                 conn, pasivo_id, d.get("nombre"), grupo, str(d.get("importe", "")), fecha, hoy(),
                 interes=str(d.get("interes", "")), anios=str(d.get("anios", "")),
-                variable=bool(d.get("variable")),
+                variable=bool(d.get("variable")), porcentaje=str(d.get("porcentaje", "")),
             )
         )
         return "", 204

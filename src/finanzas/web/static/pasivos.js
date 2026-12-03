@@ -66,6 +66,11 @@
     return b;
   }
 
+  // Mi parte de la deuda: los importes de cada pasivo son los del banco (100 %).
+  const parte = (p) => (p.porcentaje ?? 100) / 100;
+  const compartido = (p) => parte(p) < 1;
+  const pctTxt = (p) => `${interesFmt.format(p.porcentaje)} %`;
+
   function resumenLinea(p) {
     if (p.tipo === "Pignoracion") {
       if (p.fecha_cierre && p.fecha_cierre <= hoyISO()) return `Pignoración · terminada el ${texto(p.fecha_cierre, dia)}`;
@@ -73,7 +78,8 @@
     }
     if (p.interes === null) return `Préstamo · terminado el ${texto(p.fecha_cierre, dia)}`;
     const partes = [`${interesFmt.format(p.interes)} %${p.variable ? " variable" : ""}`];
-    if (p.cuota !== null) partes.push(`cuota ${importe(p.cuota)}`);
+    if (compartido(p)) partes.push(`${pctTxt(p)} mío · banco ${importe(p.saldo)}`);
+    if (p.cuota !== null) partes.push(`cuota ${importe(p.cuota)}${compartido(p) ? ` (mía ${importe(p.cuota * parte(p))})` : ""}`);
     if (p.fin_estimado) partes.push(`hasta ${texto(p.fin_estimado, mesAnio)}`);
     else if (p.saldo === 0) partes.push("pagado");
     return partes.join(" · ");
@@ -105,7 +111,7 @@
 
     if (p.tipo === "Prestamo") {
       caja.append(el("p", { className: "nota", textContent:
-        `Importe ${importe(p.importe)} · ${p.cuotas_pagadas} cuotas pagadas · capital ${importe(p.capital_pagado)} · intereses ${importe(p.intereses_pagados)}` }));
+        `${compartido(p) ? `Deuda compartida: mía el ${pctTxt(p)} (mi saldo ${importe(p.saldo * parte(p))}). Cifras del banco: ` : ""}Importe ${importe(p.importe)} · ${p.cuotas_pagadas} cuotas pagadas · capital ${importe(p.capital_pagado)} · intereses ${importe(p.intereses_pagados)}` }));
       if (p.variable && p.intereses_historial.length > 1) {
         const ul = el("ul", { className: "pa-movs" });
         for (const i of p.intereses_historial) {
@@ -258,14 +264,15 @@
     pintarGrupos();
     const visibles = datos.pasivos.filter((p) => grupo === "todos" || p.grupo_id === grupo);
     const activos = visibles.filter((p) => p.saldo > 0);
-    $("pa-deuda").textContent = importe(activos.reduce((s, p) => s + p.saldo, 0));
-    $("pa-cuota").textContent = importe(activos.reduce((s, p) => s + (p.cuota || 0), 0));
+    // Los totales son mi parte (importe × % de deuda de cada pasivo)
+    $("pa-deuda").textContent = importe(activos.reduce((s, p) => s + p.saldo * parte(p), 0));
+    $("pa-cuota").textContent = importe(activos.reduce((s, p) => s + (p.cuota || 0) * parte(p), 0));
     const prestamos = visibles.filter((p) => p.tipo === "Prestamo");
-    const capitalPagado = prestamos.reduce((s, p) => s + p.capital_pagado, 0);
-    const prestado = prestamos.reduce((s, p) => s + p.importe, 0);
+    const capitalPagado = prestamos.reduce((s, p) => s + p.capital_pagado * parte(p), 0);
+    const prestado = prestamos.reduce((s, p) => s + p.importe * parte(p), 0);
     $("pa-capital").textContent = importe(capitalPagado);
     $("pa-capital-sub").textContent = prestado ? `${(capitalPagado / prestado * 100).toFixed(1).replace(".", ",")} % de lo prestado` : "";
-    $("pa-intereses").textContent = importe(visibles.reduce((s, p) => s + (p.intereses_pagados || 0), 0));
+    $("pa-intereses").textContent = importe(visibles.reduce((s, p) => s + (p.intereses_pagados || 0) * parte(p), 0));
     $("pa-vacio").hidden = visibles.length > 0;
     $("pa-vacio").textContent = "No hay pasivos todavía. Añade uno con «+ Pasivo».";
 
@@ -284,7 +291,7 @@
       });
       d.append(
         el("summary", {},
-          el("div", { className: "op-linea" }, el("strong", { textContent: p.nombre }), el("span", { className: "op-importe", textContent: importe(p.saldo) })),
+          el("div", { className: "op-linea" }, el("strong", { textContent: p.nombre }), el("span", { className: "op-importe", textContent: importe(p.saldo * parte(p)) })),
           el("div", { className: "op-detalle", textContent: resumenLinea(p) }),
           p.tipo === "Prestamo" ? barra(p) : ""),
         detalle(p));
@@ -325,7 +332,7 @@
     $("pa-titulo").textContent = "Nuevo pasivo";
     $("crear-pasivo").textContent = "Crear";
     for (const r of document.querySelectorAll('input[name="pa-tipo"]')) r.disabled = false;
-    for (const c of ["pa-nombre", "pa-importe", "pa-interes", "pa-anios"]) $(c).value = "";
+    for (const c of ["pa-nombre", "pa-importe", "pa-interes", "pa-anios", "pa-porcentaje"]) $(c).value = "";
     $("pa-inicio").value = hoyISO();
     document.querySelector('input[name="pa-tipo"][value="Prestamo"]').checked = true;
     document.querySelector('input[name="pa-interes-tipo"][value="fijo"]').checked = true;
@@ -350,6 +357,7 @@
     if (p.tipo === "Prestamo") {
       $("pa-interes").value = coma(p.intereses_historial[0].interes);
       $("pa-anios").value = coma(p.plazo_meses / 12);
+      $("pa-porcentaje").value = compartido(p) ? coma(p.porcentaje) : "";
       document.querySelector(`input[name="pa-interes-tipo"][value="${p.variable ? "variable" : "fijo"}"]`).checked = true;
     }
     ajustarFormulario();
@@ -371,6 +379,7 @@
     if (cuerpo.tipo === "Prestamo") {
       cuerpo.interes = $("pa-interes").value;
       cuerpo.anios = $("pa-anios").value;
+      cuerpo.porcentaje = $("pa-porcentaje").value;
       cuerpo.variable = document.querySelector('input[name="pa-interes-tipo"]:checked').value === "variable";
     }
     try {
