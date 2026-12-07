@@ -14,6 +14,6 @@ COPY servir.py backup.py ./
 # La base vive en /app/data (volumen). No definir FINANZAS_DB: con ella
 # se desactiva la recuperación desde Dropbox al arrancar.
 VOLUME /app/data
-EXPOSE 8000
+EXPOSE 8001
 
-CMD ["python", "servir.py", "8000"]
+CMD ["python", "servir.py", "8001"]

@@ -4,7 +4,7 @@ services:
     container_name: finanzas
     restart: unless-stopped
     ports:
-      - "8001:8000"
+      - "8001:8001"
     # Compose lee .env de esta carpeta y sustituye estas variables
     # (solo las de Dropbox; el resto del .env no entra al contenedor)
     environment:

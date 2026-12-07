@@ -1,6 +1,6 @@
 """Arranca la web para verla desde el móvil. Uso: python servir.py [puerto]
 
-Escucha en toda la red local (0.0.0.0): abre http://<ip-de-la-raspberry>:8000 desde el móvil.
+Escucha en toda la red local (0.0.0.0): abre http://<ip-de-la-raspberry>:8001 desde el móvil.
 La web solo lee la base de datos; los precios se actualizan desde aquí: al arrancar y después
 cada INTERVALO segundos mientras el servidor esté activo (histórico que falte + precio de ahora). También se actualiza justo después de importar un CSV.
 """
@@ -131,7 +131,7 @@ def _bucle(parar: threading.Event) -> None:
 
 
 if __name__ == "__main__":
-    puerto = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    puerto = int(sys.argv[1]) if len(sys.argv) > 1 else 8001
     recuperar()
     print("Actualizando precios antes de arrancar (puede tardar)...")
     actualizar()

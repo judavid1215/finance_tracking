@@ -121,7 +121,7 @@ python -m venv .venv
 ## Web para el móvil
 
 Interfaz de solo lectura para ver la evolución desde el móvil: `python servir.py [puerto]` y abrir
-`http://<ip-de-la-raspberry>:8000` (puerto 8000 por defecto). Necesita `flask` (`pip install flask`).
+`http://<ip-de-la-raspberry>:8001` (puerto 8001 por defecto). Necesita `flask` (`pip install flask`).
 
 - `periodos.py`: recorta la serie diaria a 1S, 1M, 1A, YTD o Máx. La ganancia y la rentabilidad
   son *del periodo* (se descuenta la ganancia que ya había al empezar, así que aportar dinero no
