@@ -230,10 +230,17 @@ def test_los_precios_no_cuentan_como_cambio(base, dropbox):
     assert backup.subir(base, CFG)["omitida"] is True
 
 
-def test_un_dato_tuyo_nuevo_si_cuenta(base, dropbox):
+def test_una_compra_nueva_si_cuenta(base, dropbox):
     backup.subir(base, CFG, ahora=datetime(2026, 11, 1, tzinfo=UTC))
-    _sql(base, "INSERT INTO grupos (nombre) VALUES ('Nuevo')")
-    res = backup.subir(base, CFG, ahora=datetime(2026, 11, 2, tzinfo=UTC))
+    _sql(base, "INSERT INTO grupos (nombre) VALUES ('G')")
+    sin = backup.subir(base, CFG, ahora=datetime(2026, 11, 2, tzinfo=UTC))
+    assert sin["omitida"] is True  # un grupo nuevo no es una compra
+    _sql(
+        base,
+        "INSERT INTO compras (instrumento_id, grupo_id, fecha, participaciones, precio) "
+        "VALUES (1, 1, '2026-11-02', '1', '10')",
+    )
+    res = backup.subir(base, CFG, ahora=datetime(2026, 11, 3, tzinfo=UTC))
     assert res["omitida"] is False and len(dropbox.ficheros) == 2
 
 

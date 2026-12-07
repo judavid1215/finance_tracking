@@ -213,24 +213,20 @@ def _comprobar(conn: sqlite3.Connection) -> None:
         raise ValueError(f"La base no pasa la comprobación de integridad: {resultado}")
 
 
-# Tablas que se rellenan solas desde Yahoo/Quefondos y cambian cada pocos segundos: no cuentan
-# para saber si "hay algo nuevo que guardar" (se vuelven a bajar). Una tabla nueva SÍ cuenta
-# por defecto, para no dejar de copiar datos por olvido.
-TABLAS_SIN_HUELLA = frozenset({"precios", "precios_mercado", "tipos_cambio"})
+# Solo estas tablas deciden si hay algo nuevo que respaldar: una compra o venta nueva, editada o
+# borrada. Cualquier otro cambio (precios, grupos, préstamos...) no dispara una copia por sí solo.
+TABLAS_CON_HUELLA = ("compras", "ventas")
 
 
 def huella(conn: sqlite3.Connection) -> str:
-    """Resumen (sha256) de tus datos: instrumentos, grupos, compras, ventas, envíos..."""
+    """Resumen (sha256) de tus compras y ventas."""
     h = hashlib.sha256()
-    tablas = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
-        "ORDER BY name"
-    ).fetchall()
-    for (nombre,) in tablas:
-        if nombre in TABLAS_SIN_HUELLA:
+    existentes = {f[0] for f in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for nombre in TABLAS_CON_HUELLA:
+        if nombre not in existentes:
             continue
         h.update(nombre.encode())
-        for fila in conn.execute(f'SELECT * FROM "{nombre}" ORDER BY rowid'):
+        for fila in conn.execute(f'SELECT * FROM "{nombre}" ORDER BY id'):
             h.update(repr(tuple(fila)).encode())
     return h.hexdigest()
 
@@ -279,6 +275,20 @@ def subir(
     """
     if conservar < 1:
         raise ValueError("conservar: debe ser al menos 1")
+    guardada = _ruta_huella(ruta_db)
+    if not forzar and Path(ruta_db).exists():
+        # Comprobación barata (solo lectura, sin copiar ni cifrar): permite llamar a `subir` cada
+        # pocos minutos sin coste. La huella definitiva se vuelve a calcular sobre la copia.
+        origen = sqlite3.connect(f"file:{Path(ruta_db).as_posix()}?mode=ro", uri=True)
+        try:
+            actual = huella(origen)
+        finally:
+            origen.close()
+        try:
+            if guardada.read_text().strip() == actual:
+                return {"nombre": None, "tamano": 0, "borradas": [], "omitida": True}
+        except OSError:
+            pass
     with tempfile.TemporaryDirectory() as tmp:
         temporal = Path(tmp) / "copia.sqlite3"
         copia_consistente(ruta_db, temporal)
@@ -288,7 +298,6 @@ def subir(
         finally:
             conn.close()
         datos = cifrado.cifrar(temporal.read_bytes(), cfg["clave"])
-    guardada = _ruta_huella(ruta_db)
     if not forzar:
         try:
             if guardada.read_text().strip() == nueva:

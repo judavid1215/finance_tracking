@@ -20,6 +20,7 @@ from finanzas.web.app import crear_app  # noqa: E402
 # FINANZAS_DB permite arrancar con otra base (ej. una de prueba) sin tocar la tuya.
 RUTA_DB = Path(os.environ.get("FINANZAS_DB") or Path(__file__).parent / "data" / "finanzas.sqlite3")
 INTERVALO = 30  # segundos entre actualizaciones
+INTERVALO_COPIA = 120  # segundos entre comprobaciones de "¿hay datos nuevos que respaldar?"
 bloqueo = threading.Lock()  # una sola actualización a la vez (bucle e importación de CSV)
 bloqueo_copia = threading.Lock()  # una sola copia a Dropbox a la vez
 ultima = {"hora": None}  # cuándo terminó la última actualización (ISO UTC); la lee la web
@@ -60,13 +61,15 @@ def actualizar() -> None:
         print(f"  {e}")
 
 
-def copiar() -> None:
+def copiar(silencioso: bool = False) -> None:
     """Sube una copia a Dropbox si tus datos han cambiado. Nunca lanza ni bloquea la web: si
-    Dropbox no está configurado o falla la red, lo cuenta y sigue."""
+    Dropbox no está configurado o falla la red, lo cuenta y sigue. `silencioso`: no escribe nada
+    cuando no hay cambios ni configuración (para la comprobación periódica)."""
     try:
         cfg = backup.leer_config()
     except ValueError:
-        print("[backup] Dropbox no configurado: no se hace copia (python backup.py autorizar)")
+        if not silencioso:
+            print("[backup] Dropbox no configurado: no se hace copia (python backup.py autorizar)")
         return
     try:
         with bloqueo_copia:
@@ -74,7 +77,17 @@ def copiar() -> None:
     except Exception as e:  # noqa: BLE001 - un fallo de copia no debe afectar a la importación
         print(f"[backup] fallo: {e}")
         return
-    print("[backup] sin cambios" if res["omitida"] else f"[backup] subida {res['nombre']}")
+    if res["omitida"]:
+        if not silencioso:
+            print("[backup] sin cambios")
+    else:
+        print(f"[backup] subida {res['nombre']}")
+
+
+def _bucle_copia(parar: threading.Event) -> None:
+    """Cada INTERVALO_COPIA segundos mira si tus datos han cambiado y, solo entonces, sube."""
+    while not parar.wait(INTERVALO_COPIA):
+        copiar(silencioso=True)
 
 
 def recuperar() -> None:
@@ -123,6 +136,8 @@ if __name__ == "__main__":
     print("Actualizando precios antes de arrancar (puede tardar)...")
     actualizar()
     threading.Thread(target=_bucle, args=(threading.Event(),), daemon=True).start()
+    if not os.environ.get("FINANZAS_DB"):  # con una base de prueba no se respalda nada
+        threading.Thread(target=_bucle_copia, args=(threading.Event(),), daemon=True).start()
     crear_app(
         RUTA_DB,
         actualizado=lambda: ultima["hora"],

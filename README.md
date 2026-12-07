@@ -143,12 +143,11 @@ La copia se hace con la API de copia de SQLite, así que es correcta aunque la w
 se comprueba su integridad antes de subirla, se nombra `finanzas-AAAAMMDD-HHMMSS.sqlite3` (UTC) y se
 conservan las últimas 30 (`--conservar N`).
 
-**Solo sube si hay algo nuevo.** Compara un resumen de tus datos (instrumentos, grupos, compras,
-ventas, envíos...) con el de la última copia subida, guardado en `data/finanzas.sqlite3.huella`.
-Los precios, los ticks y los tipos de cambio no cuentan (cambian solos cada pocos segundos y se
-vuelven a bajar de Yahoo), así que una copia no los incluye hasta que cambie algo tuyo.
-`--forzar` sube igualmente. Una tabla nueva cuenta por defecto: hay que excluirla a mano en
-`TABLAS_SIN_HUELLA` (`backup.py`) si se rellena sola.
+**Solo sube si hay una compra o venta nueva.** Compara un resumen de tus compras y ventas
+(nuevas, editadas o borradas) con el de la última copia subida, guardado en
+`data/finanzas.sqlite3.huella`. Nada más dispara una copia (precios, grupos, préstamos...), aunque
+cuando se sube, la copia lleva toda la base. `--forzar` sube igualmente. La web lo comprueba cada
+2 minutos (`INTERVALO_COPIA` en `servir.py`).
 
 **Cuándo se hace la copia:** justo después de importar un CSV (`servir.py`, en segundo plano:
 no retrasa la importación; si Dropbox no está configurado o no hay red, lo cuenta en la consola
