@@ -646,3 +646,11 @@ def test_evolucion_patrimonio_neto_con_pasivos(tmp_path):
     # Con un instrumento concreto no se restan pasivos
     r = cl.get(f"/api/evolucion?periodo=MAX&instrumento={a}").get_json()
     assert r["hay_deuda"] is False and r["puntos"][0]["neto"] is None
+
+
+def test_analisis_desglose(cliente):
+    r = cliente.get("/api/analisis/desglose?periodo=2026-01").get_json()
+    assert (r["periodo"], r["divisa"]) == ("2026-01", "EUR")
+    assert r["filas"] and sum(f["total"] for f in r["filas"]) == pytest.approx(6.0)
+    assert cliente.get("/api/analisis/desglose?periodo=enero").status_code == 400
+    assert cliente.get("/api/analisis/desglose?periodo=2026&tipo=Oro").status_code == 400

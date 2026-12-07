@@ -63,25 +63,27 @@ def periodos(
     instrumento_id: int | None = None,
     tipo: str | None = None,
     hoy: date | None = None,
+    destino: str | None = None,
 ) -> dict:
     """{"moneda": divisa, "filas": [...]} con una fila por mes o año, del más antiguo al más
     reciente: {"periodo" ("2026-03" o "2026"), "inicio", "fin" (hasta hoy si es el actual),
     "parcial", "valor_inicio", "valor_fin", "aportado", "vendido", "realizada", "no_realizada",
     "total", "rentabilidad"}. Sin operaciones o sin precios, "filas" está vacía.
 
+    Con `destino` todo va en esa divisa en vez de la de moneda().
     Lanza ValueError con una granularidad desconocida, o si falta un tipo de cambio.
     """
     if granularidad not in GRANULARIDADES:
         raise ValueError(f"granularidad desconocida: {granularidad!r}")
     hoy = hoy or date.today()
-    destino = evolucion.moneda(conn, grupo_id, instrumento_id, tipo)
-    serie = evolucion.serie(conn, grupo_id, instrumento_id, tipo)
+    destino = destino or evolucion.moneda(conn, grupo_id, instrumento_id, tipo)
+    serie = evolucion.serie(conn, grupo_id, instrumento_id, tipo, destino)
     if not serie:
         return {"moneda": destino, "filas": []}
     dias = [f["fecha"] for f in serie]
     compras = [
         (a["fecha"], a["importe"])
-        for a in evolucion.aportaciones(conn, grupo_id, instrumento_id, tipo)
+        for a in evolucion.aportaciones(conn, grupo_id, instrumento_id, tipo, destino)
     ]
     eventos = evolucion.realizadas(conn, grupo_id, instrumento_id, tipo, destino)
 
@@ -169,6 +171,70 @@ def flujo(
         )
         inicio = _siguiente(inicio, granularidad)
     return filas
+
+
+def desglose(
+    conn: sqlite3.Connection,
+    periodo: str,
+    grupo_id: int | None = None,
+    instrumento_id: int | None = None,
+    tipo: str | None = None,
+    hoy: date | None = None,
+) -> dict:
+    """Cómo se reparte un periodo ("2026-03" o "2026") entre los instrumentos de lo elegido:
+    {"periodo", "moneda", "filas": [...]}, una fila por instrumento con movimiento en el periodo:
+    {"id", "nombre", "tipo", "aportado", "vendido", "neto" (flujo, en euros), "total", "realizada",
+    "no_realizada", "capital" (valor al empezar + aportado), "rentabilidad" (de ese instrumento), "aporte" (su parte de la rentabilidad
+    del conjunto: total / capital del conjunto, así los aportes suman la rentabilidad total)}.
+    Los importes de rentabilidad van en la divisa del conjunto ("moneda"), para que sumen.
+
+    Lanza ValueError con un periodo mal escrito, o si falta un tipo de cambio.
+    """
+    if len(periodo) == 4 and periodo.isdigit():
+        granularidad = "anio"
+    elif len(periodo) == 7 and periodo[:4].isdigit() and periodo[4] == "-" and periodo[5:].isdigit():
+        granularidad = "mes"
+    else:
+        raise ValueError(f"periodo desconocido: {periodo!r}")
+    destino = evolucion.moneda(conn, grupo_id, instrumento_id, tipo)
+    ids = sorted({i for i, _ in evolucion._pares(conn, grupo_id, instrumento_id, tipo)})
+    partes = []
+    for id_ in ids:
+        nombre, tipo_i = conn.execute(
+            "SELECT nombre, tipo FROM instrumentos WHERE id = ?", (id_,)
+        ).fetchone()
+        r = periodos(conn, granularidad, grupo_id, id_, tipo, hoy, destino)
+        rent = next((f for f in r["filas"] if f["periodo"] == periodo), None)
+        flu = next(
+            (f for f in flujo(conn, granularidad, grupo_id, id_, tipo, hoy) if f["periodo"] == periodo),
+            None,
+        )
+        if rent is None and flu is None:
+            continue
+        partes.append((id_, nombre, tipo_i, rent, flu))
+    capital = sum(
+        (r["valor_inicio"] + r["aportado"] for _, _, _, r, _ in partes if r), Decimal(0)
+    )
+    filas = []
+    for id_, nombre, tipo_i, rent, flu in partes:
+        cero = Decimal(0)
+        filas.append(
+            {
+                "id": id_,
+                "nombre": nombre,
+                "tipo": tipo_i,
+                "aportado": flu["aportado"] if flu else cero,
+                "vendido": flu["vendido"] if flu else cero,
+                "neto": flu["neto"] if flu else cero,
+                "total": rent["total"] if rent else cero,
+                "realizada": rent["realizada"] if rent else cero,
+                "no_realizada": rent["no_realizada"] if rent else cero,
+                "capital": rent["valor_inicio"] + rent["aportado"] if rent else cero,
+                "rentabilidad": rent["rentabilidad"] if rent else None,
+                "aporte": rent["total"] / capital if rent and capital else None,
+            }
+        )
+    return {"periodo": periodo, "moneda": destino, "filas": filas}
 
 
 def hijos(

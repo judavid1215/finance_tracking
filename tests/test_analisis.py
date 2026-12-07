@@ -169,3 +169,26 @@ def test_flujo_neto_en_euros_sin_precios(conn):
 def test_flujo_granularidad_desconocida(conn):
     with pytest.raises(ValueError):
         analisis.flujo(conn, "semana", hoy=HOY)
+
+
+def test_desglose_reparte_flujo_y_rentabilidad_por_instrumento(conn):
+    a = _inst(conn, "Bitcoin")
+    b = _inst(conn, "Ether")
+    compras.anadir(conn, a, date(2026, 1, 10), "2", "10")  # 20
+    compras.anadir(conn, b, date(2026, 1, 12), "1", "30")  # 30
+    precios.anadir(conn, a, date(2026, 1, 31), "15")  # +10
+    precios.anadir(conn, b, date(2026, 1, 31), "27")  # -3
+    r = analisis.desglose(conn, "2026-01", hoy=HOY)
+    assert (r["periodo"], r["moneda"]) == ("2026-01", "EUR")
+    por = {f["nombre"]: f for f in r["filas"]}
+    assert (por["Bitcoin"]["aportado"], por["Bitcoin"]["neto"]) == (D(20), D(20))
+    assert (por["Ether"]["aportado"], por["Ether"]["total"]) == (D(30), D(-3))
+    assert por["Bitcoin"]["aporte"] == D("0.2") and por["Ether"]["aporte"] == D("-0.06")
+    # los aportes suman la rentabilidad del conjunto
+    total = analisis.periodos(conn, hoy=HOY)["filas"][0]["rentabilidad"]
+    assert sum(f["aporte"] for f in r["filas"]) == total == D("0.14")
+    # un periodo sin movimiento no trae filas, y uno mal escrito falla
+    assert analisis.desglose(conn, "2025-05", hoy=HOY)["filas"] == []
+    assert [f["nombre"] for f in analisis.desglose(conn, "2026", instrumento_id=b, hoy=HOY)["filas"]] == ["Ether"]
+    with pytest.raises(ValueError):
+        analisis.desglose(conn, "enero", hoy=HOY)

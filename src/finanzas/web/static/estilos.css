@@ -342,7 +342,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 }
 .chips button[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
 .fila-an { display: flex; align-items: flex-start; gap: 8px; }
-.fila-an .chips { flex: 1; min-width: 0; }
+.fila-an select { flex: 1; min-width: 0; height: 36px; margin-top: 4px; }
 #an-modo {
   flex: none;
   height: 36px;
@@ -356,6 +356,16 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
   font-size: 14px;
   white-space: nowrap;
 }
+.dg-lista { display: flex; flex-direction: column; gap: 10px; max-height: 55dvh; overflow-y: auto; }
+.dg-item { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+.dg-cab { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.dg-cab .nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-cab .cifra { flex: none; }
+.dg-barra { height: 6px; border-radius: 3px; background: var(--borde); overflow: hidden; }
+.dg-barra > span { display: block; height: 100%; border-radius: 3px; background: var(--acento); }
+.dg-barra > span.baja { background: var(--baja); }
+.dg-barra > span.sube { background: var(--sube); }
+.dg-sub { font-size: 12px; color: var(--suave); }
 .vacio-an { margin: 40px 0; text-align: center; color: var(--suave); }
 #an-detalle { display: flex; flex-direction: column; gap: 12px; }
 #an-detalle[hidden] { display: none; }
@@ -404,3 +414,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 /* Pasivos: cuatro tarjetas de resumen, dos por fila en el móvil y las cuatro en una fila si cabe */
 #s-pasivos .tarjetas { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 640px) { #s-pasivos .tarjetas { grid-template-columns: repeat(4, 1fr); } }
+
+.ayuda-an { text-align: center; margin: 0; }
+.ayuda-an[hidden] { display: none; }

@@ -11,6 +11,9 @@
                         /api/evolucion). Con &hijos=1 añade, si no es un instrumento, el mismo análisis
                         de cada elemento del nivel siguiente ("hijos": grupo > tipo > instrumento).
                         "flujo": aportado, vendido y neto por periodo, siempre en euros
+- GET /api/analisis/desglose  ?periodo=2026-03|2026 &grupo= &tipo= &instrumento=
+                        cómo se reparte ese periodo entre los instrumentos: flujo (en euros) y
+                        rentabilidad (en "divisa", la del conjunto), con su parte del total
 - GET /api/operaciones  grupos > instrumentos (con su tipo) > operaciones (compras y ventas, con su id), para la pestaña Operaciones
 - POST /api/operaciones  añade una compra o venta; DELETE /api/operaciones/<tipo>/<id> la borra
   PUT /api/operaciones/<tipo>/<id>  edita fecha, participaciones, precio y comisión
@@ -292,6 +295,25 @@ def crear_app(
                     for x in h["hijos"]
                 ],
             }
+        )
+
+    @app.get("/api/analisis/desglose")
+    def desglose_analisis():
+        periodo = request.args.get("periodo", "")
+        grupo, instrumento = _entero("grupo"), _entero("instrumento")
+        tipo = request.args.get("tipo") or None
+        if tipo is not None and tipo not in instrumentos.TIPOS:
+            abort(400, f"tipo desconocido: {tipo!r}")
+        conn = abrir()
+        try:
+            try:
+                r = analisis.desglose(conn, periodo, grupo, instrumento, tipo, hoy())
+            except ValueError as e:
+                abort(400 if "periodo" in str(e) else 422, str(e))
+        finally:
+            conn.close()
+        return jsonify(
+            {"periodo": r["periodo"], "divisa": r["moneda"], "filas": _filas_analisis(r["filas"])}
         )
 
     @app.get("/api/operaciones")

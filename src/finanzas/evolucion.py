@@ -91,13 +91,13 @@ def moneda(
     return usadas.pop() if len(usadas) == 1 else divisas.BASE
 
 
-def _posiciones(conn, grupo_id, instrumento_id, tipo=None):
+def _posiciones(conn, grupo_id, instrumento_id, tipo=None, destino=None):
     """Las posiciones (instrumento, grupo) a contar: (posiciones, inicio, dias), donde cada
     posición es (instrumento_id, divisa, fechas de operación, pasos, fechas de precio, precios,
     tasas), inicio la fecha de la primera operación (None si no hay) y dias las fechas con precio
     o con operación. `tasas` es None si la divisa del instrumento es la de la serie (ver
-    moneda()): no hay que convertir."""
-    destino = moneda(conn, grupo_id, instrumento_id, tipo)
+    moneda()): no hay que convertir. Con `destino` la serie va en esa divisa en vez de la de moneda()."""
+    destino = destino or moneda(conn, grupo_id, instrumento_id, tipo)
     posiciones = []
     inicio = None
     dias = set()
@@ -164,13 +164,16 @@ def _acumulador(eventos):
     return lambda dia: sumas[bisect_right(fechas, dia) - 1] if bisect_right(fechas, dia) else Decimal(0)
 
 
-def _acumuladores(conn, grupo_id, instrumento_id, tipo):
+def _acumuladores(conn, grupo_id, instrumento_id, tipo, destino=None):
     """(realizada, aportado): funciones dia -> ganancia realizada y compras acumuladas hasta ese
-    día, en la divisa de moneda()."""
-    destino = moneda(conn, grupo_id, instrumento_id, tipo)
+    día, en la divisa de moneda() (o en `destino`)."""
+    destino = destino or moneda(conn, grupo_id, instrumento_id, tipo)
     realizada = _acumulador([(d, g) for d, _, g in realizadas(conn, grupo_id, instrumento_id, tipo, destino)])
     aportado = _acumulador(
-        [(a["fecha"], a["importe"]) for a in aportaciones(conn, grupo_id, instrumento_id, tipo)]
+        [
+            (a["fecha"], a["importe"])
+            for a in aportaciones(conn, grupo_id, instrumento_id, tipo, destino)
+        ]
     )
     return realizada, aportado
 
@@ -180,16 +183,18 @@ def serie(
     grupo_id: int | None = None,
     instrumento_id: int | None = None,
     tipo: str | None = None,
+    destino: str | None = None,
 ) -> list[dict]:
     """Una fila por día: {"fecha", "invertido", "valor", "ganancia", "rentabilidad"} en la divisa
     de moneda() (rentabilidad en tanto por uno, None si no había nada invertido). Con grupo_id
     solo cuenta ese grupo, con instrumento_id solo ese instrumento y con tipo solo los de ese tipo
     (se pueden combinar). Sin
-    operaciones o sin precios, devuelve una lista vacía."""
-    posiciones, inicio, dias = _posiciones(conn, grupo_id, instrumento_id, tipo)
+    operaciones o sin precios, devuelve una lista vacía. Con `destino` va en esa divisa (para que
+    las partes de un total sumen en la misma que el total)."""
+    posiciones, inicio, dias = _posiciones(conn, grupo_id, instrumento_id, tipo, destino)
     if inicio is None:
         return []
-    realizada, aportado = _acumuladores(conn, grupo_id, instrumento_id, tipo)
+    realizada, aportado = _acumuladores(conn, grupo_id, instrumento_id, tipo, destino)
     dias = sorted(d for d in dias if d >= inicio)
     resultado = []
     for dia in dias:

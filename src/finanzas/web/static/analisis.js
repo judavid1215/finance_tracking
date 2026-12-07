@@ -49,16 +49,10 @@
 
   // ---- Selección ----
   function pintarGrupos() {
-    const c = $("an-grupos");
-    c.replaceChildren();
     const con = new Set(opciones.instrumentos.flatMap((i) => i.grupos));
-    const botones = [["todos", "Toda la cartera"], ...opciones.grupos.filter((g) => con.has(g.id)).map((g) => [g.id, g.nombre])];
-    for (const [id, nombre] of botones) {
-      const b = el("button", { type: "button", textContent: nombre });
-      b.setAttribute("aria-pressed", String(grupo === id));
-      b.addEventListener("click", () => { grupo = id; tipo = instrumento = ""; sel = null; pintarSelectores(); cargar(); });
-      c.append(b);
-    }
+    const grupos = [["todos", "Toda la cartera"], ...opciones.grupos.filter((g) => con.has(g.id)).map((g) => [g.id, g.nombre])];
+    $("an-grupos").replaceChildren(...grupos.map(([id, nombre]) => opcion(String(id), nombre)));
+    $("an-grupos").value = String(grupo);
   }
 
   const delGrupo = () => opciones.instrumentos.filter((i) => grupo === "todos" || i.grupos.includes(grupo));
@@ -113,6 +107,7 @@
     msg.textContent = error || (flujo ? "Todavía no hay operaciones." : "Todavía no hay datos: hacen falta operaciones y precios.");
     $("resumen-an").hidden = !datos || vacio || !!error;
     $("canvas-an").parentElement.hidden = !datos || vacio || !!error;
+    $("ayuda-an").hidden = !datos || vacio || !!error;
     if (!datos || vacio || error) {
       if (grafico) { grafico.destroy(); grafico = null; }
       return;
@@ -131,7 +126,6 @@
       r.replaceChildren(
         el("span", { className: "periodo", textContent: titulo(actual) }),
         el("strong", { className: signo(actual.neto), textContent: eur.format(actual.neto) }),
-        el("span", { textContent: `Aportado ${eur.format(actual.aportado).replace("+", "")} · Vendido ${eur.format(actual.vendido).replace("+", "")}` }),
       );
     } else {
       r.replaceChildren(
@@ -232,23 +226,16 @@
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
+        // Mano sobre las barras con datos: avisa de que se pueden pulsar
+        onHover: (e, items, chart) => { chart.canvas.style.cursor = items.length && casillas[items[0].index].f ? "pointer" : "default"; },
         onClick: (_, items) => {
           const f = items.length && casillas[items[0].index].f;
-          if (f) { sel = f.periodo; pintar(); }
+          // Aplazado: pintar() destruye este gráfico y no puede hacerse dentro de su propio evento
+          if (f) { sel = f.periodo; setTimeout(() => { pintar(); abrirDesglose(f.periodo); }, 0); }
         },
         plugins: {
           legend: { display: false },
-          tooltip: {
-            filter: (c) => !!casillas[c.dataIndex].f,
-            callbacks: {
-              title: (items) => titulo(casillas[items[0].dataIndex].f),
-              label: (c) => {
-                const f = casillas[c.dataIndex].f;
-                if (flujo) return [`Neto: ${eur.format(f.neto)}`, `Aportado: ${eur.format(f.aportado)}`, `Vendido: ${eur.format(f.vendido)}`];
-                return [`Rentabilidad: ${porcentaje(f.rentabilidad)}`, `Ganancia: ${din.format(f.total)}`, `Realizada: ${din.format(f.realizada)}`, `No realizada: ${din.format(f.no_realizada)}`];
-              },
-            },
-          },
+          tooltip: { enabled: false }, // el detalle sale al pulsar la barra (ventana de desglose)
         },
         scales: {
           x: {
@@ -277,7 +264,88 @@
     });
   }
 
+  // ---- Desglose: cómo se reparte el periodo entre los instrumentos ----
+  const pctPlano = new Intl.NumberFormat("es-ES", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const pctPuntos = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" });
+  const sinMas = (t) => t.replace("+", "");
+  let peticionDg = 0;
+
+  function lineaDesglose(nombre, cifra, sub, ancho, clase) {
+    const barra = el("div", { className: "dg-barra" }, el("span", { className: clase || "" }));
+    barra.firstChild.style.width = `${Math.min(100, Math.max(0, ancho * 100))}%`;
+    return el("div", { className: "dg-item" },
+      el("div", { className: "dg-cab" }, el("span", { className: "nombre", textContent: nombre }), el("strong", { className: "cifra", textContent: cifra })),
+      barra,
+      el("span", { className: "dg-sub", textContent: sub }),
+    );
+  }
+
+  async function abrirDesglose(periodo) {
+    const mia = ++peticionDg;
+    const flujo = vista === "flujo";
+    const f = (flujo ? datos.flujo : datos.filas).find((x) => x.periodo === periodo);
+    const p = new URLSearchParams({ periodo });
+    if (grupo !== "todos") p.set("grupo", grupo);
+    if (tipo) p.set("tipo", tipo);
+    if (instrumento) p.set("instrumento", instrumento);
+    let r;
+    let error = "";
+    try {
+      r = await pedir("/api/analisis/desglose?" + p);
+    } catch (e) {
+      if (mia !== peticionDg) return;
+      r = null;
+      error = e.message || "No se pudo cargar el desglose";
+    }
+    if (mia !== peticionDg) return;
+    // La ventana se abre con los datos ya cargados: así no aparece vacía un instante
+    $("dg-titulo").textContent = (flujo ? "Flujo de " : "Rentabilidad de ") + titulo(f);
+    $("dg-resumen").textContent = "";
+    $("dg-lista").replaceChildren();
+    $("dg-nota").textContent = "";
+    $("dg-mensaje").hidden = !error;
+    $("dg-mensaje").textContent = error || "";
+    if (!$("d-desglose").open) $("d-desglose").showModal();
+    if (error) return;
+    const eur = formato("EUR");
+    const din = formato(r.divisa);
+    const lista = $("dg-lista");
+    if (flujo) {
+      const filas = r.filas.filter((x) => x.aportado !== 0 || x.vendido !== 0).sort((a, b) => b.aportado - a.aportado || a.neto - b.neto);
+      const aportado = filas.reduce((t, x) => t + x.aportado, 0);
+      const vendido = filas.reduce((t, x) => t + x.vendido, 0);
+      $("dg-resumen").textContent = `Neto ${eur.format(aportado - vendido)} · Aportado ${sinMas(eur.format(aportado))} · Vendido ${sinMas(eur.format(vendido))}`;
+      if (!filas.length) { $("dg-mensaje").hidden = false; $("dg-mensaje").textContent = "Sin compras ni ventas en este periodo."; }
+      for (const x of filas) {
+        const parte = aportado ? x.aportado / aportado : 0;
+        const sub = `Aportado ${sinMas(eur.format(x.aportado))}` + (x.vendido ? ` · Vendido ${sinMas(eur.format(x.vendido))}` : "") + (aportado ? ` · ${pctPlano.format(parte)} de lo aportado` : "");
+        lista.append(lineaDesglose(x.nombre, eur.format(x.neto), sub, parte));
+      }
+      $("dg-nota").textContent = "Neto = aportado − vendido, en euros. La barra es la parte de lo aportado.";
+    } else {
+      const filas = r.filas.filter((x) => x.capital !== 0 || x.total !== 0).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+      const total = filas.reduce((t, x) => t + x.total, 0);
+      const aporteTotal = filas.reduce((t, x) => t + (x.aporte || 0), 0);
+      $("dg-resumen").textContent = `Ganancia ${din.format(total)} · Rentabilidad ${porcentaje(aporteTotal)}`;
+      if (!filas.length) { $("dg-mensaje").hidden = false; $("dg-mensaje").textContent = "Sin posiciones en este periodo."; }
+      const mayor = Math.max(0, ...filas.map((x) => Math.abs(x.aporte || 0)));
+      for (const x of filas) {
+        const aporte = x.aporte || 0;
+        const sub = `Rentab. propia ${porcentaje(x.rentabilidad)} · Aporta ${pctPuntos.format(aporte * 100)} pp` + (x.realizada ? ` · Realizada ${din.format(x.realizada)}` : "");
+        lista.append(lineaDesglose(x.nombre, din.format(x.total), sub, mayor ? Math.abs(aporte) / mayor : 0, aporte >= 0 ? "sube" : "baja"));
+      }
+      $("dg-nota").textContent = "“Aporta” son los puntos de rentabilidad que suma cada instrumento: todos juntos dan la rentabilidad del periodo.";
+    }
+  }
+
   // ---- Eventos ----
+  $("an-grupos").addEventListener("change", (e) => {
+    grupo = e.target.value === "todos" ? "todos" : Number(e.target.value);
+    tipo = instrumento = "";
+    sel = null;
+    pintarSelectores();
+    cargar();
+  });
   $("an-tipo").addEventListener("change", (e) => { tipo = e.target.value; instrumento = ""; sel = null; pintarSelectores(); cargar(); });
   $("an-instrumento").addEventListener("change", (e) => { instrumento = e.target.value; sel = null; cargar(); });
   $("an-modo").addEventListener("click", () => {

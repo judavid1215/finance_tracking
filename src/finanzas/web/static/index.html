@@ -66,7 +66,7 @@
   <!-- ===== Análisis: ganancia por mes o año, de la cartera, un grupo, un tipo o un instrumento ===== -->
   <main id="s-analisis" hidden>
     <div class="fila-an">
-      <div id="an-grupos" class="chips" role="group" aria-label="Qué analizar"></div>
+      <select id="an-grupos" aria-label="Qué analizar"></select>
       <button id="an-modo" type="button" title="Cambiar entre rentabilidad y flujo de cartera"></button>
     </div>
     <p id="an-vacio" class="vacio-an" hidden></p>
@@ -85,6 +85,7 @@
       <p id="resumen-an" class="resumen-an" aria-live="polite"></p>
       <div class="grafico-an"><canvas id="canvas-an"></canvas></div>
       <p id="nota-an" class="nota nota-an" hidden></p>
+      <p id="ayuda-an" class="nota ayuda-an" hidden>Pulsa una barra para ver cómo se reparte entre tus instrumentos.</p>
       <p id="mensaje-an" class="mensaje" hidden></p>
     </div>
   </main>
@@ -197,6 +198,17 @@
         <button value="cancelar" formnovalidate>Cancelar</button>
         <button class="primario" value="ok" id="guardar-op">Guardar</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="d-desglose">
+    <form method="dialog" class="modal">
+      <h2 id="dg-titulo"></h2>
+      <p class="contexto" id="dg-resumen"></p>
+      <div id="dg-lista" class="dg-lista"></div>
+      <p id="dg-mensaje" class="mensaje" hidden></p>
+      <p class="nota" id="dg-nota"></p>
+      <div class="pie"><button value="cerrar">Cerrar</button></div>
     </form>
   </dialog>
 
