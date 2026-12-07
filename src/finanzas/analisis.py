@@ -31,7 +31,7 @@ from bisect import bisect_right
 from datetime import date
 from decimal import Decimal
 
-from finanzas import evolucion, grupos, instrumentos
+from finanzas import divisas, evolucion, grupos, instrumentos
 
 GRANULARIDADES = ("mes", "anio")
 
@@ -121,6 +121,54 @@ def periodos(
         )
         inicio = _siguiente(inicio, granularidad)
     return {"moneda": destino, "filas": filas}
+
+
+def flujo(
+    conn: sqlite3.Connection,
+    granularidad: str = "mes",
+    grupo_id: int | None = None,
+    instrumento_id: int | None = None,
+    tipo: str | None = None,
+    hoy: date | None = None,
+) -> list[dict]:
+    """Flujo de cartera por mes o año, siempre en euros (al cambio del día de cada operación):
+    {"periodo", "parcial", "aportado", "vendido", "neto"} con neto = aportado − vendido (positivo:
+    entra dinero a la cartera; negativo: sale). No necesita precios, solo operaciones. Vacía si no
+    hay ninguna."""
+    if granularidad not in GRANULARIDADES:
+        raise ValueError(f"granularidad desconocida: {granularidad!r}")
+    hoy = hoy or date.today()
+    compras = [
+        (a["fecha"], a["importe"])
+        for a in evolucion.aportaciones(
+            conn, grupo_id, instrumento_id, tipo, destino=divisas.BASE
+        )
+    ]
+    ventas = [
+        (d, i)
+        for d, i, _ in evolucion.realizadas(conn, grupo_id, instrumento_id, tipo, divisas.BASE)
+    ]
+    fechas = [d for d, _ in compras + ventas]
+    if not fechas:
+        return []
+    filas = []
+    inicio, _ = _limites(min(fechas), granularidad)
+    while inicio <= hoy:
+        _, fin_natural = _limites(inicio, granularidad)
+        fin = min(fin_natural, hoy)
+        aportado = sum((x for d, x in compras if inicio <= d <= fin), Decimal(0))
+        vendido = sum((x for d, x in ventas if inicio <= d <= fin), Decimal(0))
+        filas.append(
+            {
+                "periodo": _etiqueta(inicio, granularidad),
+                "parcial": fin < fin_natural,
+                "aportado": aportado,
+                "vendido": vendido,
+                "neto": aportado - vendido,
+            }
+        )
+        inicio = _siguiente(inicio, granularidad)
+    return filas
 
 
 def hijos(

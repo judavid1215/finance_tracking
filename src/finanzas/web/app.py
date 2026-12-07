@@ -9,7 +9,8 @@
 - GET /api/analisis     ?granularidad=mes|anio &grupo=<id> &tipo=<Fondo|ETF|...> &instrumento=<id>
                         ganancia por mes o año de lo elegido ("filas"), en la divisa de "divisa" (ver
                         /api/evolucion). Con &hijos=1 añade, si no es un instrumento, el mismo análisis
-                        de cada elemento del nivel siguiente ("hijos": grupo > tipo > instrumento)
+                        de cada elemento del nivel siguiente ("hijos": grupo > tipo > instrumento).
+                        "flujo": aportado, vendido y neto por periodo, siempre en euros
 - GET /api/operaciones  grupos > instrumentos (con su tipo) > operaciones (compras y ventas, con su id), para la pestaña Operaciones
 - POST /api/operaciones  añade una compra o venta; DELETE /api/operaciones/<tipo>/<id> la borra
   PUT /api/operaciones/<tipo>/<id>  edita fecha, participaciones, precio y comisión
@@ -269,6 +270,7 @@ def crear_app(
                     h = analisis.hijos(conn, granularidad, grupo, tipo, hoy())
                 else:
                     h = {"nivel": None, "hijos": []}
+                f = analisis.flujo(conn, granularidad, grupo, instrumento, tipo, hoy())
             except ValueError as e:  # p. ej. falta el tipo de cambio de una divisa
                 abort(422, str(e))
         finally:
@@ -278,6 +280,7 @@ def crear_app(
                 "granularidad": granularidad,
                 "divisa": r["moneda"],
                 "filas": _filas_analisis(r["filas"]),
+                "flujo": _filas_analisis(f),
                 "nivel_hijos": h["nivel"],
                 "hijos": [
                     {

@@ -149,3 +149,23 @@ def test_hijos_navegan_grupo_tipo_instrumento(conn):
     n = analisis.hijos(conn, grupo_id=pers, tipo="Cripto", hoy=HOY)
     assert n["nivel"] == "instrumento"
     assert [(h["id"], h["filas"][0]["total"]) for h in n["hijos"]] == [(btc, D(2))]
+
+
+def test_flujo_neto_en_euros_sin_precios(conn):
+    assert analisis.flujo(conn, hoy=HOY) == []
+    id_ = _inst(conn)
+    compras.anadir(conn, id_, date(2026, 1, 10), "2", "10")  # 20 entran
+    compras.anadir(conn, id_, date(2026, 2, 5), "1", "16")  # 16 entran
+    ventas.anadir(conn, id_, date(2026, 2, 10), "1", "15", "1")  # ingreso 14
+    ene, feb, mar = analisis.flujo(conn, hoy=HOY)  # sin precios, igual sale
+    assert [f["periodo"] for f in (ene, feb, mar)] == ["2026-01", "2026-02", "2026-03"]
+    assert (ene["aportado"], ene["vendido"], ene["neto"]) == (D(20), D(0), D(20))
+    assert (feb["aportado"], feb["vendido"], feb["neto"]) == (D(16), D(14), D(2))
+    assert mar["neto"] == D(0) and mar["parcial"] and not feb["parcial"]
+    anual = analisis.flujo(conn, "anio", hoy=HOY)
+    assert [(f["periodo"], f["neto"]) for f in anual] == [("2026", D(22))]
+
+
+def test_flujo_granularidad_desconocida(conn):
+    with pytest.raises(ValueError):
+        analisis.flujo(conn, "semana", hoy=HOY)

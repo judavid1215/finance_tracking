@@ -530,6 +530,13 @@ def test_analisis_sin_hijos_por_defecto(cliente):
     assert len(r["filas"]) == 1
 
 
+def test_analisis_trae_el_flujo_en_euros(cliente):
+    [f] = cliente.get("/api/analisis").get_json()["flujo"]
+    assert f["periodo"] == "2026-01" and f["parcial"] is True
+    assert f["neto"] == pytest.approx(f["aportado"] - f["vendido"])
+    assert f["aportado"] > 0
+
+
 def test_operaciones_trae_las_participaciones_que_quedan(cliente):
     r = cliente.get("/api/operaciones").get_json()
     por_grupo = {g["nombre"]: g for g in r["grupos"]}

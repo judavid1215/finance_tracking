@@ -300,10 +300,12 @@ def aportaciones(
     grupo_id: int | None = None,
     instrumento_id: int | None = None,
     tipo: str | None = None,
+    destino: str | None = None,
 ) -> list[dict]:
     """Las compras (con su comisión) por fecha, en la divisa de moneda() (si es euros, al cambio
-    de su día): {"fecha", "importe", "instrumento"}. Mismos filtros que serie()."""
-    destino = moneda(conn, grupo_id, instrumento_id, tipo)
+    de su día) o en `destino` si se da: {"fecha", "importe", "instrumento"}. Mismos filtros que
+    serie()."""
+    destino = destino or moneda(conn, grupo_id, instrumento_id, tipo)
     sql = (
         "SELECT c.fecha, c.participaciones, c.precio, c.comision, i.nombre, i.divisa "
         "FROM compras c JOIN instrumentos i ON i.id = c.instrumento_id WHERE 1 = 1"

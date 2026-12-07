@@ -14,6 +14,7 @@
   let tipo = ""; // "" = todos
   let instrumento = ""; // "" = todos
   let gran = "mes";
+  let vista = "rentabilidad"; // "rentabilidad" o "flujo" (aportado − vendido, siempre en euros)
   let anio = null; // año que se ve en la vista mensual; null = el más reciente
   let sel = null; // periodo elegido ("2026-03" o "2026"); null = el más reciente
   let datos = null;
@@ -78,6 +79,7 @@
     $("an-instrumento").replaceChildren(opcion("", "Todos los instrumentos"), ...lista.map((i) => opcion(String(i.id), i.nombre)));
     $("an-instrumento").value = instrumento;
     for (const b of document.querySelectorAll("#granularidad button")) b.setAttribute("aria-selected", String(b.dataset.gran === gran));
+    $("an-modo").textContent = vista === "flujo" ? "Ver rentabilidad" : "Ver flujo";
   }
 
   async function cargar() {
@@ -104,9 +106,11 @@
   // ---- Gráfico ----
   function pintar(error) {
     const msg = $("mensaje-an");
-    const vacio = !error && datos && !datos.filas.length;
+    const flujo = vista === "flujo";
+    const lista = datos ? (flujo ? datos.flujo : datos.filas) : [];
+    const vacio = !error && datos && !lista.length;
     msg.hidden = !error && !vacio;
-    msg.textContent = error || "Todavía no hay datos: hacen falta operaciones y precios.";
+    msg.textContent = error || (flujo ? "Todavía no hay operaciones." : "Todavía no hay datos: hacen falta operaciones y precios.");
     $("resumen-an").hidden = !datos || vacio || !!error;
     $("canvas-an").parentElement.hidden = !datos || vacio || !!error;
     if (!datos || vacio || error) {
@@ -114,19 +118,28 @@
       return;
     }
     // Vista mensual: solo los meses del año elegido (con muchos meses se pierde el foco)
-    const anios = [...new Set(datos.filas.map((f) => f.periodo.slice(0, 4)))];
+    const anios = [...new Set(lista.map((f) => f.periodo.slice(0, 4)))];
     if (!anios.includes(anio)) anio = anios[anios.length - 1];
     pintarAnios(anios);
-    const filas = gran === "mes" ? datos.filas.filter((f) => f.periodo.startsWith(anio)) : datos.filas;
+    const filas = gran === "mes" ? lista.filter((f) => f.periodo.startsWith(anio)) : lista;
     const actual = filas.find((f) => f.periodo === sel) || filas[filas.length - 1];
     sel = actual.periodo;
     const din = formato(datos.divisa);
+    const eur = formato("EUR");
     const r = $("resumen-an");
-    r.replaceChildren(
-      el("span", { className: "periodo", textContent: titulo(actual) }),
-      el("strong", { className: signo(actual.total), textContent: din.format(actual.total) }),
-      el("span", { className: actual.rentabilidad === null ? "" : signo(actual.rentabilidad), textContent: porcentaje(actual.rentabilidad) }),
-    );
+    if (flujo) {
+      r.replaceChildren(
+        el("span", { className: "periodo", textContent: titulo(actual) }),
+        el("strong", { className: signo(actual.neto), textContent: eur.format(actual.neto) }),
+        el("span", { textContent: `Aportado ${eur.format(actual.aportado).replace("+", "")} · Vendido ${eur.format(actual.vendido).replace("+", "")}` }),
+      );
+    } else {
+      r.replaceChildren(
+        el("span", { className: "periodo", textContent: titulo(actual) }),
+        el("strong", { className: signo(actual.total), textContent: din.format(actual.total) }),
+        el("span", { className: actual.rentabilidad === null ? "" : signo(actual.rentabilidad), textContent: porcentaje(actual.rentabilidad) }),
+      );
+    }
     // Vista mensual: siempre los 12 meses del año, vacíos los que no tienen datos
     let casillas = filas.map((f) => ({ f, texto: etiqueta(f) }));
     let nota = "";
@@ -161,21 +174,23 @@
   const UMBRAL_PLANA = 0.003; // 0,3 %
   // Sobre las barras va sin signo: el verde o el rojo ya dicen si sube o baja
   const pctSinSigno = new Intl.NumberFormat("es-ES", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  let ayudaBarras = null; // cómo leer y escribir cada barra en la vista actual
   const etiquetasBarras = {
     id: "etiquetasBarras",
     afterDatasetsDraw(chart) {
       const { ctx } = chart;
       const barras = chart.getDatasetMeta(0).data;
       if (barras.length > 14) return;
-      const casillas = chart.options.casillas;
+      const { casillas } = chart.options;
+      const { valorDe, textoDe, umbral } = ayudaBarras; // fuera de options: Chart.js ejecutaría las funciones
       // En pantalla estrecha solo se escriben la barra elegida y el mejor y el peor periodo
       let visibles = null;
       if (chart.width < ANCHO_ESTRECHO) {
         const con = casillas.map((c, k) => [k, c.f]).filter(([, f]) => f);
-        const val = (f) => (f.rentabilidad === null ? 0 : f.rentabilidad);
+        const val = (f) => valorDe(f) ?? 0;
         visibles = new Set(con.filter(([, f]) => f.periodo === sel).map(([k]) => k));
-        // Las barras casi planas (menos de 0,3 %) siempre llevan texto: son difíciles de tocar
-        con.filter(([, f]) => Math.abs(val(f)) < UMBRAL_PLANA).forEach(([k]) => visibles.add(k));
+        // Las barras casi planas siempre llevan texto: son difíciles de tocar
+        con.filter(([, f]) => Math.abs(val(f)) < umbral).forEach(([k]) => visibles.add(k));
         if (con.length) {
           visibles.add(con.reduce((a, b) => (val(b[1]) > val(a[1]) ? b : a))[0]);
           visibles.add(con.reduce((a, b) => (val(b[1]) < val(a[1]) ? b : a))[0]);
@@ -188,9 +203,9 @@
       barras.forEach((b, k) => {
         const f = casillas[k].f;
         if (!f || (visibles && !visibles.has(k))) return;
-        const v = f.rentabilidad === null ? 0 : f.rentabilidad;
+        const v = valorDe(f) ?? 0;
         ctx.textBaseline = v >= 0 ? "bottom" : "top";
-        ctx.fillText(f.rentabilidad === null ? "–" : pctSinSigno.format(Math.abs(v)), b.x, v >= 0 ? Math.min(b.y, chart.scales.y.getPixelForValue(0)) - 3 : Math.max(b.y, chart.scales.y.getPixelForValue(0)) + 3);
+        ctx.fillText(textoDe(f), b.x, v >= 0 ? Math.min(b.y, chart.scales.y.getPixelForValue(0)) - 3 : Math.max(b.y, chart.scales.y.getPixelForValue(0)) + 3);
       });
       ctx.restore();
     },
@@ -198,10 +213,15 @@
 
   function pintarGrafico(casillas) {
     if (grafico) { grafico.destroy(); grafico = null; }
+    const flujo = vista === "flujo";
     const din = formato(datos.divisa);
+    const eur = formato("EUR");
     const eje = { color: css("--suave") };
-    const valor = (f) => (!f ? null : f.rentabilidad === null ? 0 : f.rentabilidad);
+    // Valor de cada barra y texto que lleva encima, según la vista
+    const valor = (f) => (!f ? null : flujo ? f.neto : f.rentabilidad === null ? 0 : f.rentabilidad);
+    const textoDe = (f) => (flujo ? eur.format(Math.abs(f.neto)).replace("+", "") : f.rentabilidad === null ? "–" : pctSinSigno.format(Math.abs(f.rentabilidad)));
     const color = (f) => css(valor(f) >= 0 ? "--sube" : "--baja") + (f && f.periodo === sel ? "" : "88");
+    ayudaBarras = { valorDe: valor, textoDe, umbral: flujo ? 50 : UMBRAL_PLANA }; // 50 € / 0,3 %: por debajo la barra casi no se ve
     grafico = new Chart($("canvas-an"), {
       type: "bar",
       data: { labels: casillas.map((c) => c.texto), datasets: [{ data: casillas.map((c) => valor(c.f)), backgroundColor: casillas.map((c) => color(c.f)), borderRadius: 3, categoryPercentage: 0.9, barPercentage: 0.85 }] },
@@ -224,6 +244,7 @@
               title: (items) => titulo(casillas[items[0].dataIndex].f),
               label: (c) => {
                 const f = casillas[c.dataIndex].f;
+                if (flujo) return [`Neto: ${eur.format(f.neto)}`, `Aportado: ${eur.format(f.aportado)}`, `Vendido: ${eur.format(f.vendido)}`];
                 return [`Rentabilidad: ${porcentaje(f.rentabilidad)}`, `Ganancia: ${din.format(f.total)}`, `Realizada: ${din.format(f.realizada)}`, `No realizada: ${din.format(f.no_realizada)}`];
               },
             },
@@ -247,7 +268,7 @@
               ...eje,
               maxTicksLimit: 6,
               font: (c) => ({ size: c.chart.width < ANCHO_ESTRECHO ? 10 : 12 }),
-              callback: (v) => pct.format(v),
+              callback: (v) => (flujo ? eur.format(v).replace("+", "") : pct.format(v)),
             },
             grid: { color: css("--rejilla") },
           },
@@ -259,6 +280,12 @@
   // ---- Eventos ----
   $("an-tipo").addEventListener("change", (e) => { tipo = e.target.value; instrumento = ""; sel = null; pintarSelectores(); cargar(); });
   $("an-instrumento").addEventListener("change", (e) => { instrumento = e.target.value; sel = null; cargar(); });
+  $("an-modo").addEventListener("click", () => {
+    vista = vista === "flujo" ? "rentabilidad" : "flujo";
+    sel = null;
+    pintarSelectores();
+    pintar();
+  });
   for (const b of document.querySelectorAll("#granularidad button")) {
     b.addEventListener("click", () => { gran = b.dataset.gran; sel = null; pintarSelectores(); cargar(); });
   }
