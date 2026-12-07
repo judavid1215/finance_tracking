@@ -406,9 +406,13 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 /* Con cuatro pestañas la cabecera no cabe en un móvil estrecho: letra y márgenes más pequeños */
 .pestanas, .pestanas button { min-width: 0; }
 @media (max-width: 420px) {
-  header { gap: 6px; padding-left: 10px; padding-right: 10px; }
-  .pestanas { gap: 2px; }
+  header { gap: 6px; padding-left: 10px; padding-right: 10px; flex-wrap: wrap; }
+  /* Las pestañas ocupan toda la fila; los botones (patrimonio, privacidad, tema) pasan debajo, a la derecha */
+  .pestanas { gap: 2px; flex: 1 0 100%; }
   .pestanas button { font-size: 13px; padding: 0; }
+  #neto, #privado, #tema { width: 32px; height: 32px; font-size: 14px; }
+  #neto { margin-left: auto; }
+  #neto[hidden] + #privado { margin-left: auto; }
 }
 
 /* Pasivos: cuatro tarjetas de resumen, dos por fila en el móvil y las cuatro en una fila si cabe */
