@@ -49,12 +49,13 @@ cálculos siguen haciéndose en Decimal.
 import io
 import sqlite3
 import tempfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request, send_file
+from flask import Flask, abort, jsonify, request, send_file, session
 
 from finanzas import (
+    acceso,
     analisis,
     aportacion,
     compras,
@@ -95,17 +96,88 @@ def crear_app(
     actualizado=lambda: None,
     tras_importar=lambda: None,
     tras_operacion=lambda: None,
+    secreto: str | None = None,
+    limite=None,
 ) -> Flask:
     """`hoy` es una función (para poder fijar la fecha en los tests). `actualizado` devuelve
     cuándo se actualizaron los precios por última vez (texto ISO en UTC) o None si no se sabe.
     `tras_importar` se llama después de importar un CSV (sin argumentos, ya con los datos
     guardados): el servidor lo usa para bajar enseguida el histórico y los precios del fondo.
     `tras_operacion` se llama después de crear, editar o borrar una compra o venta (el servidor
-    lo usa para lanzar la copia de seguridad)."""
+    lo usa para lanzar la copia de seguridad). `secreto` activa el acceso con usuario y contraseña
+    (firma las cookies de sesión): sin él no se pide login, solo para los tests. `limite` es el
+    LimiteIntentos del login (un límite nuevo por defecto)."""
     app = Flask(__name__, static_folder="static", static_url_path="/static")
 
     def abrir():
         return db.conectar(str(ruta_db))
+
+    if secreto:
+        app.secret_key = secreto
+        app.config.update(
+            SESSION_COOKIE_HTTPONLY=True,
+            SESSION_COOKIE_SAMESITE="Strict",
+            PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+        )
+        intentos = limite or acceso.LimiteIntentos()
+        publicas = {"/api/login", "/api/sesion"}
+
+        def _sesion_ok() -> bool:
+            conn = abrir()
+            try:
+                return acceso.sesion_valida(conn, session.get("usuario"), session.get("v"))
+            finally:
+                conn.close()
+
+        @app.before_request
+        def exigir_login():
+            if request.path.startswith("/api/") and request.path not in publicas:
+                if not _sesion_ok():
+                    return jsonify({"error": "Sesión no iniciada"}), 401
+
+        @app.get("/api/sesion")
+        def sesion_actual():
+            ok = _sesion_ok()
+            return jsonify(
+                {
+                    "autenticado": ok,
+                    "usuario": session.get("usuario") if ok else None,
+                    "limite": intentos.estado(request.remote_addr or "?"),
+                }
+            )
+
+        @app.post("/api/login")
+        def login():
+            ip = request.remote_addr or "?"
+            if intentos.bloqueado(ip):
+                return jsonify({"error": "Demasiados intentos", "limite": intentos.estado(ip)}), 429
+            datos = request.get_json(silent=True) or {}
+            conn = abrir()
+            try:
+                fila = acceso.autenticar(
+                    conn, str(datos.get("usuario", "")), str(datos.get("password", ""))
+                )
+            finally:
+                conn.close()
+            if fila is None:
+                intentos.fallo(ip)
+                return (
+                    jsonify(
+                        {"error": "Usuario o contraseña incorrectos", "limite": intentos.estado(ip)}
+                    ),
+                    401,
+                )
+            intentos.acierto(ip)
+            session.clear()
+            session.permanent = True
+            session["usuario"] = fila["usuario"]
+            session["v"] = acceso.huella(fila["hash"])
+            return jsonify({"autenticado": True, "usuario": fila["usuario"]})
+
+        @app.post("/api/logout")
+        def logout():
+            session.clear()
+            return jsonify({"autenticado": False})
 
     @app.get("/")
     def pagina():

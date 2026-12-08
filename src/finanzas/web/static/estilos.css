@@ -81,7 +81,7 @@ main {
 
 /* Modo privado: no se puede editar una operación (el diálogo enseñaría las cantidades reales) */
 body.privado .op [data-editar] { display: none; }
-#neto, #privado, #tema {
+#neto, #privado, #tema, #salir {
   flex: none;
   width: 38px;
   height: 38px;
@@ -94,7 +94,7 @@ body.privado .op [data-editar] { display: none; }
   font-size: 16px;
 }
 
-#neto[hidden] { display: none; }
+#neto[hidden], #salir[hidden] { display: none; }
 #neto[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); }
 
 .tarjetas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -410,7 +410,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
   /* Las pestañas ocupan toda la fila; los botones (patrimonio, privacidad, tema) pasan debajo, a la derecha */
   .pestanas { gap: 2px; flex: 1 0 100%; }
   .pestanas button { font-size: 13px; padding: 0; }
-  #neto, #privado, #tema { width: 32px; height: 32px; font-size: 14px; }
+  #neto, #privado, #tema, #salir { width: 32px; height: 32px; font-size: 14px; }
   #neto { margin-left: auto; }
   #neto[hidden] + #privado { margin-left: auto; }
 }
@@ -421,3 +421,29 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 
 .ayuda-an { text-align: center; margin: 0; }
 .ayuda-an[hidden] { display: none; }
+
+/* Pantalla de acceso: mientras no hay sesión solo se ve el formulario */
+body.login > :not(#login) { display: none !important; }
+body:not(.login) #login { display: none; }
+#login {
+  width: min(340px, calc(100% - 32px));
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#login h1 { margin: 0 0 4px; font-size: 22px; }
+#login label { display: flex; flex-direction: column; gap: 4px; color: var(--suave); font-size: 14px; }
+#login input {
+  height: 42px;
+  padding: 0 10px;
+  background: var(--superficie);
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 16px; /* 16 px o más: así iOS no hace zoom al enfocar */
+}
+#login button { height: 42px; border-radius: 10px; font: inherit; border: 1px solid var(--borde); }
+#login-error { margin: 0; color: var(--baja); font-size: 14px; }
+#login-info { margin: 0; color: var(--suave); font-size: 14px; }

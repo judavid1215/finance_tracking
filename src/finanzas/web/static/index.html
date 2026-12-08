@@ -6,7 +6,7 @@
   <title>Finanzas</title>
   <link rel="stylesheet" href="/static/estilos.css">
 </head>
-<body>
+<body class="login">
   <header>
     <div class="pestanas" role="tablist" aria-label="Sección">
       <button role="tab" data-seccion="evolucion" aria-selected="true">Evolución</button>
@@ -17,7 +17,22 @@
     <button id="neto" type="button" hidden></button>
     <button id="privado" type="button"></button>
     <button id="tema" type="button"></button>
+    <button id="salir" type="button" title="Cerrar sesión" aria-label="Cerrar sesión" hidden>⏻</button>
   </header>
+
+  <form id="login" autocomplete="on">
+    <h1>Finanzas</h1>
+    <label>Usuario
+      <input id="login-usuario" name="username" type="text" autocomplete="username"
+             autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    </label>
+    <label>Contraseña
+      <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <p id="login-error" role="alert" hidden></p>
+    <p id="login-info" role="status" hidden></p>
+    <button id="login-entrar" type="submit" class="primario">Entrar</button>
+  </form>
 
   <main id="s-evolucion">
     <div class="filtros">
@@ -358,10 +373,6 @@
   <nav id="periodos" aria-label="Periodo"></nav>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="/static/app.js"></script>
-  <script src="/static/operaciones.js"></script>
-  <script src="/static/aportacion.js"></script>
-  <script src="/static/analisis.js"></script>
-  <script src="/static/pasivos.js"></script>
+  <script src="/static/login.js"></script><!-- carga app.js y el resto al iniciar sesión -->
 </body>
 </html>

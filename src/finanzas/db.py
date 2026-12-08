@@ -137,6 +137,13 @@ CREATE TABLE IF NOT EXISTS pasivos_movimientos (
     modo       TEXT CHECK (modo IS NULL OR modo IN ('plazo','cuota'))
 );
 CREATE INDEX IF NOT EXISTS ix_pasivos_mov ON pasivos_movimientos(pasivo_id, fecha);
+
+-- Acceso a la web. Solo se guarda el hash (scrypt con sal) de la contraseña, nunca ella.
+CREATE TABLE IF NOT EXISTS usuarios (
+    id       INTEGER PRIMARY KEY,
+    usuario  TEXT NOT NULL UNIQUE CHECK (length(usuario) > 0),
+    hash     TEXT NOT NULL
+);
 """
 
 _VISTAS = """

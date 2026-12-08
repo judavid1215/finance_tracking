@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # para poder importar "finanzas"
 
-from finanzas import actualizacion, backup, db  # noqa: E402
+from finanzas import acceso, actualizacion, backup, db  # noqa: E402
 from finanzas.web.app import crear_app  # noqa: E402
 
 # FINANZAS_DB permite arrancar con otra base (ej. una de prueba) sin tocar la tuya.
@@ -138,8 +138,15 @@ if __name__ == "__main__":
     threading.Thread(target=_bucle, args=(threading.Event(),), daemon=True).start()
     if not os.environ.get("FINANZAS_DB"):  # con una base de prueba no se respalda nada
         threading.Thread(target=_bucle_copia, args=(threading.Event(),), daemon=True).start()
+    conn = db.conectar(RUTA_DB)
+    try:
+        if not acceso.hay_usuarios(conn):
+            print("[acceso] No hay ningún usuario: nadie podrá entrar (python crear_usuario.py)")
+    finally:
+        conn.close()
     crear_app(
         RUTA_DB,
+        secreto=acceso.cargar_secreto(RUTA_DB.with_name("secreto.key")),
         actualizado=lambda: ultima["hora"],
         tras_importar=tras_importar,
         tras_operacion=tras_operacion,
