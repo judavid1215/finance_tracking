@@ -120,7 +120,7 @@ python -m venv .venv
 
 ## Web para el móvil
 
-Interfaz de solo lectura para ver la evolución desde el móvil: `python servir.py [puerto]` y abrir
+Interfaz para ver la evolución desde el móvil (con acceso por usuario y contraseña, ver más abajo): `python servir.py [puerto]` y abrir
 `http://<ip-de-la-raspberry>:8001` (puerto 8001 por defecto). Necesita `flask` (`pip install flask`).
 
 - `periodos.py`: recorta la serie diaria a 1S, 1M, 1A, YTD o Máx. La ganancia y la rentabilidad
@@ -135,6 +135,33 @@ Interfaz de solo lectura para ver la evolución desde el móvil: `python servir.
   (Chart.js se carga desde un CDN: el móvil necesita internet para dibujar el gráfico).
 - Escucha en toda la red local y no tiene contraseña: no la expongas a internet (fuera de casa,
   usa algo como Tailscale).
+
+### Acceso con usuario y contraseña
+
+La web pide usuario y contraseña (defensa en profundidad además de la VPN). Antes del primer uso hay
+que crear el usuario; hasta entonces nadie puede entrar (`servir.py` lo avisa al arrancar):
+
+```powershell
+python crear_usuario.py [usuario]
+```
+
+En la Raspberry (Docker): `docker compose exec finanzas python crear_usuario.py`.
+
+- **Contraseña:** mínimo 12 caracteres. Solo se guarda su hash (scrypt con sal), nunca ella.
+- **Recuperarla o cambiarla:** vuelve a ejecutar `crear_usuario.py` con el mismo usuario (hace falta
+  acceso a la máquina). Cambiarla cierra todas las sesiones abiertas.
+- **Sesión:** cookie firmada (`HttpOnly`, `SameSite=Strict`) de 30 días desde el inicio de sesión,
+  sin renovarse con el uso. El botón ⏻ de la cabecera la cierra.
+- **Intentos:** tras 5 fallos desde la misma IP se bloquea 5 minutos; la pantalla muestra los intentos
+  que quedan y la cuenta atrás. El contador está en memoria: reiniciar el servidor lo borra.
+- **Secreto de las cookies:** cadena aleatoria que firma la sesión. Se crea sola en
+  `data/secreto.key` (fuera del repositorio) o se da con la variable `FINANZAS_SECRETO`. Si cambia
+  o se borra, solo se cierran las sesiones. En Docker vive en el volumen `data/`, así que sobrevive
+  a los reinicios.
+- Todo `/api/*` devuelve 401 sin sesión; `/` y `/static` son públicos (solo contienen código).
+- El usuario va dentro de la base de datos, así que también viaja en las copias cifradas de Dropbox.
+  Esas copias solo se disparan con compras o ventas nuevas: tras cambiar la contraseña, una
+  restauración antigua devolvería la anterior.
 
 ## Copia de seguridad en Dropbox
 
