@@ -1,6 +1,6 @@
 import pytest
 
-from finanzas import acceso, db
+from finanzas import acceso, backup, db
 from finanzas.web.app import crear_app
 
 CLAVE = "una-clave-larga-1"
@@ -171,3 +171,29 @@ def test_cookie_falsificada_no_vale(cliente):
 def test_sin_secreto_no_se_pide_login(tmp_path):
     c = crear_app(tmp_path / "t.sqlite3").test_client()
     assert c.get("/api/estado").status_code == 200
+
+
+def test_api_no_se_guarda_en_cache(cliente):
+    _login(cliente)
+    assert cliente.get("/api/estado").headers["Cache-Control"] == "no-store"
+    assert cliente.get("/api/operaciones").headers["Cache-Control"] == "no-store"
+    assert "no-store" not in (cliente.get("/").headers.get("Cache-Control") or "")
+
+
+def test_login_se_registra_sin_la_contrasena(ruta, capsys):
+    c = crear_app(ruta, secreto="s" * 32, limite=acceso.LimiteIntentos(maximo=2)).test_client()
+    _login(c, password="secreta-incorrecta-1")
+    _login(c, password="secreta-incorrecta-2")
+    _login(c)  # bloqueada
+    salida = capsys.readouterr().out
+    assert "login fallido" in salida and "quedan 1 intentos" in salida
+    assert "IP bloqueada" in salida and "login rechazado" in salida
+    assert "secreta-incorrecta" not in salida and CLAVE not in salida
+
+
+def test_cambiar_la_clave_cambia_la_huella_del_backup(ruta):
+    conn = db.conectar(ruta)
+    antes = backup.huella(conn)
+    acceso.guardar_usuario(conn, "juan", "otra-clave-larga-2")
+    assert backup.huella(conn) != antes
+    conn.close()

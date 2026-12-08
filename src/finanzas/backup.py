@@ -214,8 +214,9 @@ def _comprobar(conn: sqlite3.Connection) -> None:
 
 
 # Solo estas tablas deciden si hay algo nuevo que respaldar: una compra o venta nueva, editada o
-# borrada. Cualquier otro cambio (precios, grupos, préstamos...) no dispara una copia por sí solo.
-TABLAS_CON_HUELLA = ("compras", "ventas")
+# borrada, o un cambio de usuario o contraseña (para que una restauración no devuelva la anterior).
+# Cualquier otro cambio (precios, grupos, préstamos...) no dispara una copia por sí solo.
+TABLAS_CON_HUELLA = ("compras", "ventas", "usuarios")
 
 
 def huella(conn: sqlite3.Connection) -> str:

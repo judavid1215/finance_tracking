@@ -112,12 +112,23 @@ def crear_app(
     def abrir():
         return db.conectar(str(ruta_db))
 
+    @app.after_request
+    def sin_cache(resp):
+        # Los datos financieros no se guardan en la caché del navegador: tras cerrar sesión, el
+        # botón "atrás" no puede enseñarlos.
+        if request.path.startswith("/api/"):
+            resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    def _registrar(texto: str) -> None:
+        print(f"[acceso] {datetime.now():%Y-%m-%d %H:%M:%S} {texto}", flush=True)
+
     if secreto:
         app.secret_key = secreto
         app.config.update(
             SESSION_COOKIE_HTTPONLY=True,
             SESSION_COOKIE_SAMESITE="Strict",
-            PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+            PERMANENT_SESSION_LIFETIME=timedelta(days=7),
         )
         intentos = limite or acceso.LimiteIntentos()
         publicas = {"/api/login", "/api/sesion"}
@@ -150,6 +161,7 @@ def crear_app(
         def login():
             ip = request.remote_addr or "?"
             if intentos.bloqueado(ip):
+                _registrar(f"login rechazado desde {ip}: bloqueada, faltan {intentos.espera(ip)} s")
                 return jsonify({"error": "Demasiados intentos", "limite": intentos.estado(ip)}), 429
             datos = request.get_json(silent=True) or {}
             conn = abrir()
@@ -161,6 +173,11 @@ def crear_app(
                 conn.close()
             if fila is None:
                 intentos.fallo(ip)
+                _registrar(
+                    f"login fallido desde {ip} (usuario {str(datos.get('usuario', ''))[:40]!r}); "
+                    f"quedan {intentos.restantes(ip)} intentos"
+                    + ("; IP bloqueada" if intentos.bloqueado(ip) else "")
+                )
                 return (
                     jsonify(
                         {"error": "Usuario o contraseña incorrectos", "limite": intentos.estado(ip)}
@@ -168,6 +185,7 @@ def crear_app(
                     401,
                 )
             intentos.acierto(ip)
+            _registrar(f"login correcto de {fila['usuario']!r} desde {ip}")
             session.clear()
             session.permanent = True
             session["usuario"] = fila["usuario"]
