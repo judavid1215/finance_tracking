@@ -6,8 +6,6 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 
 | Prioridad | Tarea | Notas |
 |---|---|---|
-| **Alta** | Login: activarlo en la Pi | Código hecho (ver Backlog). Falta desplegarlo: `python crear_usuario.py` en la Pi y probar desde el móvil por la VPN. Si la Pi corre en Docker, `data/secreto.key` debe quedar en el volumen (o pasar `FINANZAS_SECRETO`) para que las sesiones sobrevivan a reinicios. |
-| **Alta** | Dejar de escuchar en `0.0.0.0` | Hecho en `docker-compose.yml`: `finanzas` en la red de `wg-easy` con IP fija y sin publicar puerto (ver README). Falta desplegarlo y comprobar que desde la LAN sin VPN no abre. |
 | **Alta** | WireGuard: revisión de la configuración | Comprobar CGNAT en el router (si lo hay, no entran conexiones); DNS dinámico si cambia la IP pública; `AllowedIPs` mínimos (`/32` por dispositivo) y una clave por dispositivo para poder revocar el móvil. |
 | **Media** | Notificaciones por Telegram | Bot que solo envía hacia fuera (no abre puertos). Primer caso: estado del backup (OK / fallo) del cron de la 1:00. Restringir a un único `chat_id`; token en variable de entorno. |
 | **Media** | Permisos y secretos | Permisos restrictivos (`600`) en la BD y en `data/secreto.key`; secretos fuera del repositorio. |
@@ -25,8 +23,9 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 ## Backlog (hecho)
 
 - **Análisis de la cartera por periodos:** pestaña Análisis con ganancia por mes/año, navegación Grupo → Tipo → Instrumento, desglose por instrumento al pulsar una barra y vista de flujo de cartera (aportado − vendido).
-- **Login:** usuario y contraseña (hash scrypt con sal), cookie de sesión firmada `HttpOnly` + `SameSite=Strict` de 7 días, toda `/api/*` devuelve 401 sin sesión, límite de 5 intentos por IP con 5 minutos de espera (la pantalla muestra intentos restantes y cuenta atrás) y `crear_usuario.py` para crear el usuario o recuperar la contraseña desde la Pi.
+- **Login:** usuario y contraseña (hash scrypt con sal), cookie de sesión firmada `HttpOnly` + `SameSite=Strict` de 7 días, toda `/api/*` devuelve 401 sin sesión, límite de 5 intentos por IP con 5 minutos de espera (la pantalla muestra intentos restantes y cuenta atrás) y `crear_usuario.py` para crear el usuario o recuperar la contraseña desde la Pi. Desplegado y comprobado en la Pi (v1.4.0); `secreto.key` persiste en el volumen `data/`.
 - **Backups cifrados:** AES-256-GCM antes de subir a Dropbox; copia tras crear/editar/borrar operaciones, solo con cambios, comprobación cada 2 minutos; recuperación desde Dropbox al arrancar.
 - **Pasivos y deudas:** pestaña Pasivos con préstamos (cuota automática, interés fijo/variable, amortizaciones extraordinarias, % de deuda propia en hipotecas compartidas) y pignoraciones.
 - **Patrimonio neto:** activos − deuda, botón y tarjeta de resumen en la pestaña Evolución.
+- **Acceso solo desde la VPN:** `finanzas` comparte red con `wg-easy` (IP fija `FINANZAS_IP_VPN`) y no publica el puerto 8001; desde la LAN sin VPN la conexión se rechaza (comprobado).
 - **Despliegue:** Docker en la Raspberry, puerto 8001, `FINANZAS_CLAVE` pasada al contenedor.
