@@ -7,7 +7,7 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 | Prioridad | Tarea | Notas |
 |---|---|---|
 | **Alta** | Login: activarlo en la Pi | Código hecho (ver Backlog). Falta desplegarlo: `python crear_usuario.py` en la Pi y probar desde el móvil por la VPN. Si la Pi corre en Docker, `data/secreto.key` debe quedar en el volumen (o pasar `FINANZAS_SECRETO`) para que las sesiones sobrevivan a reinicios. |
-| **Alta** | Dejar de escuchar en `0.0.0.0` | Hoy `servir.py` escucha en toda la red. Escuchar solo en la IP de `wg0` / `127.0.0.1`, o firewall (`ufw`/`nftables`) que permita el puerto solo desde la subred de la VPN. |
+| **Alta** | Dejar de escuchar en `0.0.0.0` | Hecho en `docker-compose.yml`: `finanzas` en la red de `wg-easy` con IP fija y sin publicar puerto (ver README). Falta desplegarlo y comprobar que desde la LAN sin VPN no abre. |
 | **Alta** | WireGuard: revisión de la configuración | Comprobar CGNAT en el router (si lo hay, no entran conexiones); DNS dinámico si cambia la IP pública; `AllowedIPs` mínimos (`/32` por dispositivo) y una clave por dispositivo para poder revocar el móvil. |
 | **Media** | Notificaciones por Telegram | Bot que solo envía hacia fuera (no abre puertos). Primer caso: estado del backup (OK / fallo) del cron de la 1:00. Restringir a un único `chat_id`; token en variable de entorno. |
 | **Media** | Permisos y secretos | Permisos restrictivos (`600`) en la BD y en `data/secreto.key`; secretos fuera del repositorio. |

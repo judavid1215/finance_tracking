@@ -163,6 +163,23 @@ En la Raspberry (Docker): `docker compose exec finanzas python crear_usuario.py`
   Esas copias solo se disparan con compras o ventas nuevas: tras cambiar la contraseña, una
   restauración antigua devolvería la anterior.
 
+### Acceso solo desde la VPN (Raspberry)
+
+`docker-compose.yml` no publica el puerto: `finanzas` se une a la red de `wg-easy`
+(`wg-easy_default`) con una IP fija y solo se llega a ella desde un cliente WireGuard.
+
+1. Mira la subred: `docker network inspect wg-easy_default --format '{{(index .IPAM.Config 0).Subnet}}'`
+2. Elige una IP libre de esa subred (no la `.1` ni la de `wg-easy`; por ejemplo la `.50`) y
+   ponla en el `.env` de esta carpeta: `FINANZAS_IP_VPN=172.x.0.50`
+3. `docker compose up -d --build`
+4. Desde el móvil, con la VPN activa: `http://172.x.0.50:8001`. Sin VPN, desde la LAN, no debe abrir.
+
+Detalles: `wg-easy` enmascara el tráfico de los clientes, así que `finanzas` ve a todos con la misma IP
+(el límite de intentos es común a todos tus dispositivos). Si los clientes WireGuard solo tienen la
+subred de la VPN en `AllowedIPs`, añade también la de Docker. `docker compose` falla si la red
+`wg-easy_default` no existe (levanta antes `wg-easy`). Opcional: un registro DNS local en Pi-hole
+(`finanzas.lan` → esa IP) para no escribir la IP.
+
 ## Copia de seguridad en Dropbox
 
 `backup.py` sube la base a Dropbox (API HTTP, solo librería estándar: no hay nada que instalar).
@@ -213,7 +230,7 @@ Ver el resultado: `Get-ScheduledTaskInfo "Finanzas backup"` (0 = bien). Quitarla
 `Unregister-ScheduledTask "Finanzas backup" -Confirm:$false`.
 
 **Programarlo en la Raspberry (systemd, una copia diaria a la 1:00).** La web corre en Docker
-(contenedor `finanzas`, accesible en `http://192.168.50.136:8001`), así que la copia se lanza
+(contenedor `finanzas`, accesible solo desde la VPN en `http://<FINANZAS_IP_VPN>:8001`), así que la copia se lanza
 dentro del contenedor, que ya tiene las claves de Dropbox. La hora es la de la Pi
 (`timedatectl` para comprobarla; `sudo timedatectl set-timezone Europe/Madrid` si hace falta).
 

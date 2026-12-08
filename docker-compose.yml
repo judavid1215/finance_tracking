@@ -3,8 +3,12 @@ services:
     build: .
     container_name: finanzas
     restart: unless-stopped
-    ports:
-      - "8001:8001"
+    # Sin "ports": el puerto no se publica en la Pi, así que ni la LAN ni la propia Pi llegan a la
+    # app. Solo se entra desde la VPN: wg-easy y finanzas comparten red y el cliente VPN va a
+    # http://<FINANZAS_IP_VPN>:8001
+    networks:
+      vpn:
+        ipv4_address: ${FINANZAS_IP_VPN:?define FINANZAS_IP_VPN en .env (IP libre de la red wg-easy_default)}
     # Compose lee .env de esta carpeta y sustituye estas variables
     # (solo las de Dropbox; el resto del .env no entra al contenedor)
     environment:
@@ -14,3 +18,8 @@ services:
       FINANZAS_CLAVE: ${FINANZAS_CLAVE:-}
     volumes:
       - ./data:/app/data
+
+networks:
+  vpn:
+    external: true
+    name: wg-easy_default
