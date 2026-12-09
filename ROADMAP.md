@@ -7,7 +7,7 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 | Prioridad | Tarea | Notas |
 |---|---|---|
 | **Alta** | WireGuard: revisión de la configuración | En standby hasta tener acceso a la Pi. Ya comprobado: IP fija de DIGI (sin CGNAT, sin DNS dinámico). Falta: un peer por dispositivo, `AllowedIPs` en `/32` en el servidor (`docker exec wg-easy wg show`), `AllowedIPs` mínimos en los clientes, prueba de revocación y prueba desde el móvil con datos. |
-| **Media** | Notificaciones por Telegram | Código hecho y probado (`telegram.py`; `backup.py subir` avisa de OK/fallo; sin configurar no hace nada). Falta en la Pi: crear el bot con @BotFather, poner `TELEGRAM_TOKEN` y `TELEGRAM_CHAT_ID` en `.env`, reconstruir el contenedor y probar con `systemctl start finanzas-backup.service`. |
+| **Media** | Notificaciones por Telegram: desplegar en la Pi | Código hecho y probado desde el PC (aviso de OK y de fallo recibidos). Falta en la Pi: poner `TELEGRAM_TOKEN` y `TELEGRAM_CHAT_ID` en `.env`, reconstruir el contenedor y probar con `sudo systemctl start finanzas-backup.service` (`python backup.py subir --forzar`). |
 | **Media** | Permisos y secretos | Repositorio revisado (sin secretos versionados, ni en el historial; `.gitignore` y `.dockerignore` correctos). Falta, en la Pi: `chmod 700 data`, `chmod 600` en la BD, `data/secreto.key` y `.env`, y comprobar que el contenedor arranca (corre como root, no debería dar problemas). |
 | **Baja** | Login: sesiones revocables y passkeys | Hoy la sesión es una cookie firmada (7 días); cambiar la contraseña las cierra todas. Passkeys (Face ID) exigen HTTPS, así que van con la PWA. |
 | **Baja** | Resumen semanal/mensual y alertas de precio (Telegram) | Después del bot básico; el resumen sale de la pestaña Análisis. |
@@ -22,6 +22,7 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 
 ## Backlog (hecho)
 
+- **Telegram (código):** `telegram.py`, solo salientes, un único `chat_id`, token en el entorno; `backup.py subir` avisa de OK y de fallo; sin configurar no hace nada y un fallo de Telegram no rompe el backup. Probado desde el PC.
 - **Análisis de la cartera por periodos:** pestaña Análisis con ganancia por mes/año, navegación Grupo → Tipo → Instrumento, desglose por instrumento al pulsar una barra y vista de flujo de cartera (aportado − vendido).
 - **Login:** usuario y contraseña (hash scrypt con sal), cookie de sesión firmada `HttpOnly` + `SameSite=Strict` de 7 días, toda `/api/*` devuelve 401 sin sesión, límite de 5 intentos por IP con 5 minutos de espera (la pantalla muestra intentos restantes y cuenta atrás) y `crear_usuario.py` para crear el usuario o recuperar la contraseña desde la Pi. Desplegado y comprobado en la Pi (v1.4.0); `secreto.key` persiste en el volumen `data/`.
 - **Backups cifrados:** AES-256-GCM antes de subir a Dropbox; copia tras crear/editar/borrar operaciones, solo con cambios, comprobación cada 2 minutos; recuperación desde Dropbox al arrancar.

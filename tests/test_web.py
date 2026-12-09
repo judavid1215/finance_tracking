@@ -654,3 +654,21 @@ def test_analisis_desglose(cliente):
     assert r["filas"] and sum(f["total"] for f in r["filas"]) == pytest.approx(6.0)
     assert cliente.get("/api/analisis/desglose?periodo=enero").status_code == 400
     assert cliente.get("/api/analisis/desglose?periodo=2026&tipo=Oro").status_code == 400
+
+
+def test_api_pasivos_cuadro(cliente):
+    g = cliente.get("/api/opciones").get_json()["grupos"][0]["id"]
+    pid = cliente.post("/api/pasivos", json={
+        "tipo": "Prestamo", "nombre": "Hipoteca", "grupo": g, "importe": "100000",
+        "fecha_inicio": "2025-07-10", "interes": "3", "anios": "20",
+    }).get_json()["id"]
+    r = cliente.get(f"/api/pasivos/{pid}/cuadro")
+    assert r.status_code == 200
+    c = r.get_json()
+    assert len(c["filas"]) == 240 and c["filas"][0]["cuota"] == 554.6
+    assert c["filas"][-1]["saldo"] == 0
+    assert cliente.get("/api/pasivos/9999/cuadro").status_code == 404
+    pig = cliente.post("/api/pasivos", json={
+        "tipo": "Pignoracion", "nombre": "P", "grupo": g, "importe": "5000", "fecha_inicio": "2025-01-01",
+    }).get_json()["id"]
+    assert cliente.get(f"/api/pasivos/{pig}/cuadro").status_code == 422

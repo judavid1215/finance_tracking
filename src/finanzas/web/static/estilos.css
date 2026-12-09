@@ -403,6 +403,16 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 .pa-detalle .acciones button { flex: 1 1 auto; }
 .pa-x.pa-ed { color: var(--suave); }
 
+#d-pa-cuadro { width: min(640px, calc(100vw - 24px)); }
+.pa-tabla { max-height: 60dvh; overflow: auto; border: 1px solid var(--borde); border-radius: 8px; }
+.pa-tabla table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pa-tabla th, .pa-tabla td { padding: 5px 8px; text-align: right; white-space: nowrap; }
+.pa-tabla th:nth-child(-n+2), .pa-tabla td:nth-child(-n+2) { text-align: left; }
+.pa-tabla thead th { position: sticky; top: 0; background: var(--superficie); border-bottom: 1px solid var(--borde); }
+.pa-tabla tbody tr { border-top: 1px solid var(--borde); }
+.pa-tabla tr.pagada { color: var(--suave); }
+.pa-tabla tr.extra { font-weight: 600; }
+
 /* Con cuatro pestañas la cabecera no cabe en un móvil estrecho: letra y márgenes más pequeños */
 .pestanas, .pestanas button { min-width: 0; }
 @media (max-width: 420px) {

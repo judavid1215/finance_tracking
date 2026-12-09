@@ -96,6 +96,7 @@
     };
     const cerrado = p.fecha_cierre !== null && p.fecha_cierre <= hoyISO();
     if (p.tipo === "Prestamo") {
+      acciones.append(boton("Cuadro", () => abrirCuadro(p)));
       acciones.append(boton("+ Extraordinaria", () => abrirExtra(p)));
       if (p.variable) acciones.append(boton("Cambiar interés", () => abrirInteres(p)));
     }
@@ -445,6 +446,36 @@
       error("error-pa-interes", err.message);
     }
   });
+
+  async function abrirCuadro(p) {
+    $("pa-cuadro-titulo").textContent = `Cuadro de amortización · ${p.nombre}`;
+    $("pa-cuadro-resumen").textContent = "Cargando…";
+    $("pa-cuadro-filas").replaceChildren();
+    error("error-pa-cuadro", "");
+    $("d-pa-cuadro").showModal();
+    try {
+      const c = await pedir(`/api/pasivos/${p.id}/cuadro`);
+      $("pa-cuadro-resumen").textContent =
+        `${c.filas.length} filas · capital ${importe(c.total_capital)} · intereses ${importe(c.total_intereses)} (cifras del banco; las cuotas ya pagadas en gris, las previstas en normal)`;
+      const hoyFila = c.filas.findIndex((f) => !f.pagada);
+      const filas = c.filas.map((f, i) => {
+        const tr = el("tr", { className: `${f.pagada ? "pagada" : ""} ${f.tipo === "Extraordinaria" ? "extra" : ""}` },
+          el("td", { textContent: f.numero ?? "Extra" }),
+          el("td", { textContent: texto(f.fecha, dia) }),
+          el("td", { textContent: importe(f.cuota) }),
+          el("td", { textContent: importe(f.capital) }),
+          el("td", { textContent: f.tipo === "Extraordinaria" ? "—" : importe(f.intereses) }),
+          el("td", { textContent: importe(f.saldo) }));
+        if (i === hoyFila) tr.id = "pa-cuadro-proxima";
+        return tr;
+      });
+      $("pa-cuadro-filas").append(...filas);
+      $("pa-cuadro-proxima")?.scrollIntoView({ block: "center" });
+    } catch (e) {
+      $("pa-cuadro-resumen").textContent = "";
+      error("error-pa-cuadro", "No se pudo cargar el cuadro.");
+    }
+  }
 
   window.addEventListener("seccion", (e) => { if (e.detail === "pasivos") cargar(); });
   window.addEventListener("privacidad", () => { if (datos && !$("s-pasivos").hidden) pintar(); });

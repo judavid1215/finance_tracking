@@ -305,3 +305,42 @@ def test_porcentaje_no_valido(conn, grupo):
     for malo in ("0", "-5", "101", "abc"):
         with pytest.raises(ValueError):
             pasivos.anadir_prestamo(conn, "X", grupo, "1000", date(2024, 1, 1), "3", "1", porcentaje=malo)
+
+
+def test_cuadro_completo_pagado_y_previsto(conn, grupo):
+    pid = pasivos.anadir_prestamo(
+        conn, "Hipoteca", grupo, "100000", date(2020, 1, 15), "3", "20", hoy=date(2020, 6, 20)
+    )
+    c = pasivos.cuadro(conn, pid, date(2020, 6, 20))
+    filas = c["filas"]
+    assert len(filas) == 240
+    assert [f["numero"] for f in filas[:2]] == [1, 2] and filas[-1]["numero"] == 240
+    assert [f["pagada"] for f in filas].count(True) == 5  # febrero a junio
+    assert filas[0]["cuota"] == Decimal("554.60") and filas[0]["intereses"] == Decimal("250.00")
+    assert filas[-1]["saldo"] == 0
+    assert c["total_capital"] == Decimal(100000)
+    # El saldo baja fila a fila y cuadra con el de la base en lo ya pagado
+    assert all(a["saldo"] > b["saldo"] for a, b in zip(filas, filas[1:]))
+    assert filas[4]["saldo"] == pasivos.saldo(conn, pid, date(2020, 6, 20))
+
+
+def test_cuadro_con_extraordinaria_y_cerrado(conn, grupo):
+    pid = pasivos.anadir_prestamo(
+        conn, "A", grupo, "100000", date(2020, 1, 1), "3", "20", hoy=date(2022, 1, 1)
+    )
+    pasivos.amortizar(conn, pid, date(2021, 6, 15), "20000", "plazo", hoy=date(2022, 1, 1))
+    c = pasivos.cuadro(conn, pid, date(2022, 1, 1))
+    extra = [f for f in c["filas"] if f["tipo"] == "Extraordinaria"]
+    assert len(extra) == 1 and extra[0]["numero"] is None and extra[0]["pagada"]
+    assert len(c["filas"]) < 241
+    assert c["filas"][-1]["saldo"] == 0
+    pasivos.cerrar(conn, pid, date(2022, 1, 1), hoy=date(2022, 1, 1))
+    assert all(f["pagada"] for f in pasivos.cuadro(conn, pid, date(2022, 1, 1))["filas"])
+
+
+def test_cuadro_solo_para_prestamos(conn, grupo):
+    pid = pasivos.anadir_pignoracion(conn, "P", grupo, "5000", date(2025, 1, 1))
+    with pytest.raises(ValueError):
+        pasivos.cuadro(conn, pid, date(2025, 6, 1))
+    with pytest.raises(ValueError):
+        pasivos.cuadro(conn, 999, date(2025, 6, 1))

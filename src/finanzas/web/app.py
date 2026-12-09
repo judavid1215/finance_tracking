@@ -33,6 +33,7 @@
   POST /api/importar  (multipart: archivo, grupo, nombre, ticker_yahoo) lo importa al grupo
 - GET /api/pasivos  pasivos (préstamos y pignoraciones) por grupo, con saldo, cuota, interés y
   movimientos; al pedirlo se generan las cuotas mensuales que falten
+  GET /api/pasivos/<id>/cuadro  cuadro de amortización completo (pagado y previsto, con saldo)
   PUT /api/pasivos/<id>  edita nombre, grupo, importe, inicio (y interés, años, variable) y recalcula todo
   POST /api/pasivos  (JSON: tipo "Prestamo"|"Pignoracion", nombre, grupo, importe, fecha_inicio y,
   en préstamos, interes, anios, variable); DELETE /api/pasivos/<id> lo borra
@@ -857,6 +858,24 @@ def crear_app(
             return iso(v)
 
         return jsonify({"grupos": grupos, "pasivos": limpio(lista)})
+
+    @app.get("/api/pasivos/<int:pasivo_id>/cuadro")
+    def cuadro_pasivo(pasivo_id):
+        conn = abrir()
+        try:
+            try:
+                c = pasivos.cuadro(conn, pasivo_id, hoy())
+            except ValueError as e:
+                abort(404 if "No existe" in str(e) else 422, str(e))
+        finally:
+            conn.close()
+        for f in c["filas"]:
+            f["fecha"] = f["fecha"].isoformat()
+            for k in ("cuota", "capital", "intereses", "saldo"):
+                f[k] = _num(f[k])
+        for k in ("importe", "porcentaje", "total_capital", "total_intereses"):
+            c[k] = _num(c[k])
+        return jsonify(c)
 
     @app.post("/api/pasivos")
     def crear_pasivo():

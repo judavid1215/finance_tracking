@@ -566,3 +566,54 @@ def listar(conn: sqlite3.Connection, hoy: date) -> list[dict]:
             )
         salida.append(pasivo)
     return salida
+
+
+def cuadro(conn: sqlite3.Connection, pasivo_id: int, hoy: date) -> dict:
+    """Cuadro de amortización completo de un préstamo: lo pagado hasta `hoy` y lo previsto después.
+
+    Cada fila: fecha, tipo ('Cuota' o 'Extraordinaria'), nº de cuota, cuota total, capital,
+    intereses, saldo pendiente tras la fila y si ya está pagada. Las cifras son las del banco
+    (100 %); `porcentaje` indica qué parte es mía. Si el préstamo está terminado, no hay previsión.
+    """
+    p = _leer(conn, pasivo_id)
+    if p["tipo"] != "Prestamo":
+        raise ValueError("Solo los préstamos tienen cuadro de amortización")
+    sincronizar(conn, pasivo_id, hoy)
+    movs = conn.execute(
+        "SELECT fecha, tipo, capital, intereses FROM pasivos_movimientos WHERE pasivo_id = ? "
+        "ORDER BY fecha, CASE tipo WHEN 'Cuota' THEN 0 ELSE 1 END, id",
+        (pasivo_id,),
+    ).fetchall()
+    filas = [
+        (date.fromisoformat(m["fecha"]), m["tipo"], Decimal(m["capital"]), Decimal(m["intereses"]), True)
+        for m in movs
+    ]
+    cerrado = p["fecha_cierre"] is not None and p["fecha_cierre"] <= hoy.isoformat()
+    if not cerrado:
+        futuro = _calendario(conn, p, _fin(date.fromisoformat(p["fecha_inicio"]), p["plazo_meses"]))
+        filas += [(f, "Cuota", c, i, False) for f, c, i in futuro["cuotas"] if f > hoy]
+    saldo_ = Decimal(p["importe"])
+    n = 0
+    salida = []
+    for fecha, tipo, capital, intereses, pagada in filas:
+        saldo_ -= capital
+        if tipo == "Cuota":
+            n += 1
+        salida.append({
+            "fecha": fecha,
+            "tipo": tipo,
+            "numero": n if tipo == "Cuota" else None,
+            "cuota": capital + intereses if tipo == "Cuota" else capital,
+            "capital": capital,
+            "intereses": intereses,
+            "saldo": max(saldo_, Decimal(0)),
+            "pagada": pagada,
+        })
+    return {
+        "nombre": p["nombre"],
+        "importe": Decimal(p["importe"]),
+        "porcentaje": Decimal(p["porcentaje"]),
+        "filas": salida,
+        "total_capital": sum((f["capital"] for f in salida), Decimal(0)),
+        "total_intereses": sum((f["intereses"] for f in salida), Decimal(0)),
+    }

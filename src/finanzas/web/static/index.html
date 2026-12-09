@@ -175,6 +175,19 @@
     </form>
   </dialog>
 
+  <dialog id="d-pa-cuadro">
+    <form method="dialog" class="modal cuadro">
+      <h2 id="pa-cuadro-titulo">Cuadro de amortización</h2>
+      <p class="nota" id="pa-cuadro-resumen"></p>
+      <div class="pa-tabla"><table>
+        <thead><tr><th>Nº</th><th>Fecha</th><th>Cuota</th><th>Capital</th><th>Intereses</th><th>Saldo</th></tr></thead>
+        <tbody id="pa-cuadro-filas"></tbody>
+      </table></div>
+      <p class="mensaje" id="error-pa-cuadro" hidden></p>
+      <div class="pie"><button class="primario" value="ok">Cerrar</button></div>
+    </form>
+  </dialog>
+
   <dialog id="d-pa-interes">
     <form method="dialog" class="modal">
       <h2>Cambiar interés</h2>
