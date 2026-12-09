@@ -10,12 +10,14 @@ services:
       vpn:
         ipv4_address: ${FINANZAS_IP_VPN:?define FINANZAS_IP_VPN en .env (IP libre de la red wg-easy_default)}
     # Compose lee .env de esta carpeta y sustituye estas variables
-    # (solo las de Dropbox; el resto del .env no entra al contenedor)
+    # (solo las de Dropbox y Telegram; el resto del .env no entra al contenedor)
     environment:
       TZ: Europe/Madrid
       DROPBOX_APP_KEY: ${DROPBOX_APP_KEY:-}
       DROPBOX_REFRESH_TOKEN: ${DROPBOX_REFRESH_TOKEN:-}
       FINANZAS_CLAVE: ${FINANZAS_CLAVE:-}
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
     volumes:
       - ./data:/app/data
 

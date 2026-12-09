@@ -275,6 +275,11 @@ toca una base con datos, ni se activa con `FINANZAS_DB` (bases de prueba). Si no
 copias o Dropbox no está configurado, arranca vacía como siempre y lo reintenta en el siguiente
 arranque. Una base vacía que sustituye se guarda como `<base>.antes-de-restaurar`.
 
+**Aviso por Telegram (opcional).** Si defines `TELEGRAM_TOKEN` (bot creado con @BotFather) y
+`TELEGRAM_CHAT_ID` (tu chat) en `.env`, `python backup.py subir` envía «Backup OK» o «Backup FALLIDO».
+Solo hace peticiones salientes y solo escribe a ese chat; sin esas variables no hace nada y un fallo
+de Telegram nunca rompe el backup.
+
 Restaurar a mano una copia concreta (con la web parada): `python backup.py listar` y
 `python backup.py restaurar <nombre>`. Conviene probarlo una vez de verdad.
 ### Cifrado de las copias

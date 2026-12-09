@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # para poder importar "finanzas"
 
-from finanzas import backup, cifrado  # noqa: E402
+from finanzas import backup, cifrado, telegram  # noqa: E402
 
 RUTA_DB = Path(os.environ.get("FINANZAS_DB") or Path(__file__).parent / "data" / "finanzas.sqlite3")
 
@@ -84,6 +84,7 @@ def main(argv: list[str]) -> int:
                 print("Sin cambios desde la última copia: no se sube nada (--forzar para subir).")
                 return 0
             print(f"Subida {res['nombre']} ({res['tamano'] / 1024:.0f} KiB)")
+            telegram.avisar(f"✅ Backup OK: {res['nombre']} ({res['tamano'] / 1024:.0f} KiB)")
             for n in res["borradas"]:
                 print(f"  borrada la antigua {n}")
         elif args.orden == "listar":
@@ -96,6 +97,8 @@ def main(argv: list[str]) -> int:
                 print(f"La base anterior queda en {res['anterior']}")
     except (OSError, ValueError) as e:
         print(f"Error: {e}", file=sys.stderr)
+        if args.orden == "subir":
+            telegram.avisar(f"❌ Backup FALLIDO: {e}")
         return 1
     return 0
 
