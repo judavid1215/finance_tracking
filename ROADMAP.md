@@ -6,9 +6,9 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 
 | Prioridad | Tarea | Notas |
 |---|---|---|
-| **Alta** | WireGuard: revisión de la configuración | Comprobar CGNAT en el router (si lo hay, no entran conexiones); DNS dinámico si cambia la IP pública; `AllowedIPs` mínimos (`/32` por dispositivo) y una clave por dispositivo para poder revocar el móvil. |
-| **Media** | Notificaciones por Telegram | Bot que solo envía hacia fuera (no abre puertos). Primer caso: estado del backup (OK / fallo) del cron de la 1:00. Restringir a un único `chat_id`; token en variable de entorno. |
-| **Media** | Permisos y secretos | Permisos restrictivos (`600`) en la BD y en `data/secreto.key`; secretos fuera del repositorio. |
+| **Alta** | WireGuard: revisión de la configuración | En standby hasta tener acceso a la Pi. Ya comprobado: IP fija de DIGI (sin CGNAT, sin DNS dinámico). Falta: un peer por dispositivo, `AllowedIPs` en `/32` en el servidor (`docker exec wg-easy wg show`), `AllowedIPs` mínimos en los clientes, prueba de revocación y prueba desde el móvil con datos. |
+| **Media** | Notificaciones por Telegram | En standby hasta tener acceso a la Pi (el código se puede escribir antes, pero el cron de la 1:00 se prueba allí). Bot que solo envía hacia fuera (no abre puertos). Primer caso: estado del backup (OK / fallo) del cron de la 1:00. Restringir a un único `chat_id`; token en variable de entorno. |
+| **Media** | Permisos y secretos | Repositorio revisado (sin secretos versionados, ni en el historial; `.gitignore` y `.dockerignore` correctos). Falta, en la Pi: `chmod 700 data`, `chmod 600` en la BD, `data/secreto.key` y `.env`, y comprobar que el contenedor arranca (corre como root, no debería dar problemas). |
 | **Baja** | Login: sesiones revocables y passkeys | Hoy la sesión es una cookie firmada (7 días); cambiar la contraseña las cierra todas. Passkeys (Face ID) exigen HTTPS, así que van con la PWA. |
 | **Baja** | Resumen semanal/mensual y alertas de precio (Telegram) | Después del bot básico; el resumen sale de la pestaña Análisis. |
 | **Baja** | Pasivos: cuadro de amortización completo | |
