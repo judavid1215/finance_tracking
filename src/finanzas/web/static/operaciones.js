@@ -266,9 +266,20 @@
   }
 
   // Pestañas de sección
+  const menuSec = $("menu-sec"), listaSec = document.querySelector(".pestanas");
+  const abrirMenu = (abierto) => {
+    listaSec.hidden = !abierto;
+    menuSec.setAttribute("aria-expanded", String(abierto));
+  };
+  menuSec.addEventListener("click", (e) => { e.stopPropagation(); abrirMenu(listaSec.hidden); });
+  document.addEventListener("click", () => abrirMenu(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrirMenu(false); });
+
   for (const b of document.querySelectorAll(".pestanas button")) {
     b.addEventListener("click", () => {
       const seccion = b.dataset.seccion;
+      $("menu-sec-nombre").textContent = b.textContent;
+      abrirMenu(false);
       for (const t of document.querySelectorAll(".pestanas button")) t.setAttribute("aria-selected", String(t === b));
       $("s-evolucion").hidden = seccion !== "evolucion";
       $("periodos").hidden = seccion !== "evolucion";

@@ -187,18 +187,45 @@ nav button[aria-pressed="true"] {
 .aviso { margin: 0; font-size: 11px; color: var(--suave); white-space: nowrap; }
 
 /* ===== Pestañas de sección ===== */
-.pestanas { display: flex; flex: 1; gap: 6px; }
-.pestanas button {
-  flex: 1;
-  height: 34px;
+.menu-sec { position: relative; flex: 1; }
+#menu-sec {
+  height: 36px;
+  padding: 0 14px;
   background: transparent;
-  color: var(--suave);
-  border: 0;
-  border-bottom: 2px solid var(--borde);
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
   font: inherit;
   font-weight: 600;
 }
-.pestanas button[aria-selected="true"] { color: var(--texto); border-bottom-color: var(--acento); }
+/* Lista desplegable de secciones */
+.pestanas {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.pestanas[hidden] { display: none; }
+.pestanas button {
+  height: 44px;
+  padding: 0 14px;
+  text-align: left;
+  background: transparent;
+  color: var(--suave);
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+}
+.pestanas button[aria-selected="true"] { color: var(--texto); background: var(--borde); }
 
 /* ===== Operaciones ===== */
 #s-operaciones { overflow-y: auto; padding-bottom: 16px; }
@@ -413,16 +440,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 .pa-tabla tr.pagada { color: var(--suave); }
 .pa-tabla tr.extra { font-weight: 600; }
 
-/* Con cuatro pestañas la cabecera no cabe en un móvil estrecho: letra y márgenes más pequeños */
-.pestanas, .pestanas button { min-width: 0; }
+/* Móvil estrecho: márgenes y botones más pequeños; el menú cabe en la misma fila */
 @media (max-width: 420px) {
-  header { gap: 6px; padding-left: 10px; padding-right: 10px; flex-wrap: wrap; }
-  /* Las pestañas ocupan toda la fila; los botones (patrimonio, privacidad, tema) pasan debajo, a la derecha */
-  .pestanas { gap: 2px; flex: 1 0 100%; }
-  .pestanas button { font-size: 13px; padding: 0; }
+  header { gap: 6px; padding-left: 10px; padding-right: 10px; align-items: center; }
   #neto, #privado, #tema, #salir { width: 32px; height: 32px; font-size: 14px; }
-  #neto { margin-left: auto; }
-  #neto[hidden] + #privado { margin-left: auto; }
 }
 
 /* Pasivos: cuatro tarjetas de resumen, dos por fila en el móvil y las cuatro en una fila si cabe */

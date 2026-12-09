@@ -8,12 +8,15 @@
 </head>
 <body class="login">
   <header>
-    <div class="pestanas" role="tablist" aria-label="Sección">
-      <button role="tab" data-seccion="evolucion" aria-selected="true">Evolución</button>
-      <button role="tab" data-seccion="analisis" aria-selected="false">Análisis</button>
-      <button role="tab" data-seccion="operaciones" aria-selected="false">Operaciones</button>
-      <button role="tab" data-seccion="pasivos" aria-selected="false">Pasivos</button>
-      <button role="tab" data-seccion="herramientas" aria-selected="false">Herramientas</button>
+    <div class="menu-sec">
+      <button id="menu-sec" type="button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">☰</span> <span id="menu-sec-nombre">Evolución</span></button>
+      <div class="pestanas" role="tablist" aria-label="Sección" hidden>
+        <button role="tab" data-seccion="evolucion" aria-selected="true">Evolución</button>
+        <button role="tab" data-seccion="analisis" aria-selected="false">Análisis</button>
+        <button role="tab" data-seccion="operaciones" aria-selected="false">Operaciones</button>
+        <button role="tab" data-seccion="pasivos" aria-selected="false">Pasivos</button>
+        <button role="tab" data-seccion="herramientas" aria-selected="false">Herramientas</button>
+      </div>
     </div>
     <button id="neto" type="button" hidden></button>
     <button id="privado" type="button"></button>
