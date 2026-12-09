@@ -110,6 +110,14 @@ def recuperar() -> None:
     print(f"[backup] recuperada {res['nombre']}")
 
 
+def copia_manual() -> dict:
+    """Copia a Dropbox al momento (botón de la web), aunque no haya cambios. A diferencia de
+    `copiar`, deja que suba el error al botón. Lanza ValueError si Dropbox no está configurado."""
+    cfg = backup.leer_config()
+    with bloqueo_copia:
+        return backup.subir(RUTA_DB, cfg, forzar=True)
+
+
 def tras_importar() -> None:
     """Después de importar un CSV: copia en segundo plano (no retrasa la respuesta) y actualiza."""
     threading.Thread(target=copiar, daemon=True).start()
@@ -150,6 +158,8 @@ if __name__ == "__main__":
         actualizado=lambda: ultima["hora"],
         tras_importar=tras_importar,
         tras_operacion=tras_operacion,
+        # con una base de prueba (FINANZAS_DB) nada se respalda, tampoco a mano
+        copia_ahora=None if os.environ.get("FINANZAS_DB") else copia_manual,
     ).run(
         host="0.0.0.0", port=puerto
     )

@@ -55,3 +55,26 @@ def test_fallo_de_red_no_lanza(monkeypatch):
 
     monkeypatch.setattr(telegram.urllib.request, "urlopen", cae)
     assert telegram.avisar("hola") is False
+
+
+def test_enviar_explica_el_fallo(monkeypatch):
+    monkeypatch.setattr(telegram, "valor_de_entorno", lambda n: None)
+    assert "no está configurado" in telegram.enviar("hola")
+
+    monkeypatch.setattr(telegram, "valor_de_entorno", lambda n: "x")
+
+    def error_400(*a, **k):
+        raise urllib.error.HTTPError("u", 400, "Bad Request", {}, None)
+
+    monkeypatch.setattr(telegram.urllib.request, "urlopen", error_400)
+    assert "400" in telegram.enviar("hola")
+
+    def cae(*a, **k):
+        raise urllib.error.URLError("sin red")
+
+    monkeypatch.setattr(telegram.urllib.request, "urlopen", cae)
+    assert "conectar" in telegram.enviar("hola")
+
+    bien = lambda *a, **k: Respuesta(b'{"ok": true}')  # noqa: E731
+    monkeypatch.setattr(telegram.urllib.request, "urlopen", bien)
+    assert telegram.enviar("hola") is None

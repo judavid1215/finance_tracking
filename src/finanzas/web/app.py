@@ -42,6 +42,8 @@
   POST /api/pasivos/<id>/interes  (desde, interes) y DELETE /api/pasivos/<id>/interes/<desde>
   POST /api/pasivos/<id>/cerrar  (fecha, opcional: hoy) y POST /api/pasivos/<id>/reabrir
 - GET /api/aportacion/<id>  evolución de una compra concreta, en la divisa del instrumento
+- Herramientas: POST /api/herramientas/resumen/<semanal|mensual> envía ese resumen por Telegram
+  ahora; POST /api/herramientas/copia sube una copia a Dropbox ahora (si el servidor la ofrece)
 
 Las cantidades salen como números normales (float): son solo para dibujar el gráfico; los
 cálculos siguen haciéndose en Decimal.
@@ -50,6 +52,7 @@ cálculos siguen haciéndose en Decimal.
 import io
 import sqlite3
 import tempfile
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -74,8 +77,13 @@ from finanzas import (
     pasivos_exportacion,
     periodos,
     posicion,
+    resumen,
+    telegram,
     ventas,
 )
+
+
+ESPERA_RESUMEN = 10  # segundos mínimos entre dos envíos manuales del mismo resumen
 
 
 def _num(x):
@@ -98,6 +106,7 @@ def crear_app(
     actualizado=lambda: None,
     tras_importar=lambda: None,
     tras_operacion=lambda: None,
+    copia_ahora=None,
     secreto: str | None = None,
     limite=None,
 ) -> Flask:
@@ -106,7 +115,9 @@ def crear_app(
     `tras_importar` se llama después de importar un CSV (sin argumentos, ya con los datos
     guardados): el servidor lo usa para bajar enseguida el histórico y los precios del fondo.
     `tras_operacion` se llama después de crear, editar o borrar una compra o venta (el servidor
-    lo usa para lanzar la copia de seguridad). `secreto` activa el acceso con usuario y contraseña
+    lo usa para lanzar la copia de seguridad). `copia_ahora` hace una copia a Dropbox al momento
+    y devuelve {nombre, tamano} (None: el servidor no la ofrece, p. ej. con una base de prueba).
+    `secreto` activa el acceso con usuario y contraseña
     (firma las cookies de sesión): sin él no se pide login, solo para los tests. `limite` es el
     LimiteIntentos del login (un límite nuevo por defecto)."""
     app = Flask(__name__, static_folder="static", static_url_path="/static")
@@ -202,6 +213,44 @@ def crear_app(
     @app.get("/")
     def pagina():
         return app.send_static_file("index.html")
+
+    def _fallo(mensaje: str, codigo: int):
+        """Error de las herramientas, en JSON para que la página enseñe solo el mensaje."""
+        return jsonify({"error": mensaje}), codigo
+
+    espera_resumen: dict[str, float] = {}  # tipo -> cuándo se pidió por última vez (monotónico)
+
+    @app.post("/api/herramientas/resumen/<tipo>")
+    def enviar_resumen(tipo):
+        """Envía por Telegram el resumen semanal o mensual ahora, como haría el temporizador."""
+        if tipo not in ("semanal", "mensual"):
+            return _fallo("Resumen desconocido", 404)
+        ahora = time.monotonic()
+        if ahora - espera_resumen.get(tipo, -ESPERA_RESUMEN) < ESPERA_RESUMEN:
+            return _fallo("Espera unos segundos antes de volver a enviarlo", 429)
+        espera_resumen[tipo] = ahora
+        conn = abrir()
+        try:
+            mensaje = resumen.texto(getattr(resumen, tipo)(conn, hoy()))
+        except ValueError as e:
+            return _fallo(str(e), 422)
+        finally:
+            conn.close()
+        error = telegram.enviar(mensaje)
+        if error:
+            return _fallo(error, 502)
+        return jsonify({"texto": mensaje})
+
+    @app.post("/api/herramientas/copia")
+    def copia_manual():
+        """Sube ahora una copia a Dropbox, aunque no haya cambios."""
+        if copia_ahora is None:
+            return _fallo("Este servidor no hace copias a Dropbox", 503)
+        try:
+            res = copia_ahora()
+        except (OSError, ValueError) as e:
+            return _fallo(str(e), 502)
+        return jsonify({"nombre": res["nombre"], "tamano": res["tamano"]})
 
     @app.get("/api/estado")
     def estado():

@@ -1,7 +1,7 @@
 """Resumen semanal y mensual de la cartera, en texto para Telegram.
 
-La semana son los 7 días que terminan hoy (de hace 7 días, sin contarlo, a hoy). El mes es el
-mes natural anterior a hoy (el 1 de diciembre resume noviembre entero). Todo en euros,
+El semanal son los últimos 7 días y el mensual los últimos 30: los dos terminan hoy (de hace N
+días, sin contarlo, a hoy), así que dan el mismo patrimonio. Todo en euros,
 con los mismos criterios que la pestaña Análisis (ver analisis.py):
 
 - ganancia = no realizada (cambio de valor − invertido) + realizada (ventas del periodo).
@@ -19,12 +19,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from finanzas import divisas, evolucion, grupos
 
-MESES_LARGOS = (
-    "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
-)  # fmt: skip
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
-DIAS = 7
+DIAS = {"semanal": 7, "mensual": 30}  # días que abarca cada resumen
 
 
 def _estado(serie: list[dict], dia: date) -> dict | None:
@@ -58,13 +54,13 @@ def _ventana(serie: list[dict], inicio: date, fin: date) -> dict | None:
 
 def _resumen(conn: sqlite3.Connection, tipo: str, inicio: date, fin: date) -> dict:
     """{"tipo", "desde", "hasta", "valor", "ganancia", "rentabilidad", "aportado", "grupos",
-    "mejor"} o {"vacio": True} si no hay datos. "grupos" es [{"nombre", "valor"}] (el valor de
-    cada grupo con inversiones, de mayor a menor); "mejor" es
+    "mejor"} o {"vacio": True, "tipo"} si no hay datos. "grupos" es [{"nombre", "valor"}] (el
+    valor de cada grupo con inversiones, de mayor a menor); "mejor" es
     {"nombre", "ganancia", "rentabilidad"} o None.
     Lanza ValueError si falta un tipo de cambio. `inicio` no cuenta; `fin` sí."""
     total = _ventana(evolucion.serie(conn, destino=divisas.BASE), inicio, fin)
     if total is None:
-        return {"vacio": True}
+        return {"vacio": True, "tipo": tipo}
     por_grupo = []
     for g in grupos.listar(conn):
         v = _ventana(evolucion.serie(conn, g["id"], None, None, divisas.BASE), inicio, fin)
@@ -100,16 +96,15 @@ def _resumen(conn: sqlite3.Connection, tipo: str, inicio: date, fin: date) -> di
 
 
 def semanal(conn: sqlite3.Connection, hoy: date | None = None) -> dict:
-    """Resumen de los 7 días que terminan hoy (ver _resumen)."""
+    """Resumen de los últimos 7 días, hasta hoy (ver _resumen)."""
     hoy = hoy or date.today()
-    return _resumen(conn, "semanal", hoy - timedelta(days=DIAS), hoy)
+    return _resumen(conn, "semanal", hoy - timedelta(days=DIAS["semanal"]), hoy)
 
 
 def mensual(conn: sqlite3.Connection, hoy: date | None = None) -> dict:
-    """Resumen del mes natural anterior a hoy (ver _resumen)."""
+    """Resumen de los últimos 30 días, hasta hoy (ver _resumen)."""
     hoy = hoy or date.today()
-    fin = hoy.replace(day=1) - timedelta(days=1)
-    return _resumen(conn, "mensual", fin.replace(day=1) - timedelta(days=1), fin)
+    return _resumen(conn, "mensual", hoy - timedelta(days=DIAS["mensual"]), hoy)
 
 
 def _euros(x: Decimal, signo: bool = False) -> str:
@@ -134,19 +129,17 @@ def _fechas(desde: date, hasta: date) -> str:
 def texto(datos: dict, tipo: str = "semanal") -> str:
     """El mensaje de Telegram a partir de semanal() o mensual()."""
     tipo = datos.get("tipo", tipo)
-    mensual_ = tipo == "mensual"
+    dias = DIAS[tipo]
+    icono = "📅" if tipo == "mensual" else "📊"
     if datos.get("vacio"):
-        return f"📊 Resumen {tipo}: todavía no hay datos de la cartera."
-    if mensual_:
-        h = datos["hasta"]
-        cabecera = f"📅 Resumen mensual ({MESES_LARGOS[h.month - 1]} {h.year})"
-    else:
-        cabecera = f"📊 Resumen semanal ({_fechas(datos['desde'], datos['hasta'])})"
+        return f"{icono} Resumen de los últimos {dias} días: todavía no hay datos de la cartera."
+    cabecera = (
+        f"{icono} Resumen de los últimos {dias} días ({_fechas(datos['desde'], datos['hasta'])})"
+    )
     lineas = [cabecera, f"Patrimonio: {_euros(datos['valor'])}"]
     lineas += [f"  · {g['nombre']}: {_euros(g['valor'])}" for g in datos["grupos"]]
     ganancia = _euros(datos["ganancia"], True)
-    periodo = "del mes" if mensual_ else "de la semana"
-    lineas.append(f"Ganancia {periodo}: {ganancia} ({_porcentaje(datos['rentabilidad'])})")
+    lineas.append(f"Ganancia en {dias} días: {ganancia} ({_porcentaje(datos['rentabilidad'])})")
     if datos["aportado"]:
         lineas.append(f"Aportado: {_euros(datos['aportado'])}")
     m = datos["mejor"]

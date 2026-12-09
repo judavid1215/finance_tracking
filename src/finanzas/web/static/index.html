@@ -13,6 +13,7 @@
       <button role="tab" data-seccion="analisis" aria-selected="false">Análisis</button>
       <button role="tab" data-seccion="operaciones" aria-selected="false">Operaciones</button>
       <button role="tab" data-seccion="pasivos" aria-selected="false">Pasivos</button>
+      <button role="tab" data-seccion="herramientas" aria-selected="false">Herramientas</button>
     </div>
     <button id="neto" type="button" hidden></button>
     <button id="privado" type="button"></button>
@@ -107,6 +108,26 @@
 
   <!-- ===== Diálogos ===== -->
   <!-- ===== Pasivos: préstamos (cuota mensual automática) y pignoraciones, por grupo ===== -->
+  <main id="s-herramientas" hidden>
+    <section class="herramienta">
+      <h2>Resumen por Telegram</h2>
+      <p class="nota">Envía ahora el resumen, igual que el temporizador. Los dos terminan hoy.</p>
+      <div class="acciones">
+        <button type="button" data-resumen="semanal">Últimos 7 días</button>
+        <button type="button" data-resumen="mensual">Últimos 30 días</button>
+      </div>
+      <p class="estado-he" id="he-resumen" role="status" hidden></p>
+    </section>
+    <section class="herramienta">
+      <h2>Copia de seguridad</h2>
+      <p class="nota">Sube ahora una copia cifrada a Dropbox, aunque no haya cambios.</p>
+      <div class="acciones">
+        <button type="button" id="he-copia">Hacer copia ahora</button>
+      </div>
+      <p class="estado-he" id="he-copia-estado" role="status" hidden></p>
+    </section>
+  </main>
+
   <main id="s-pasivos" hidden>
     <div id="pa-grupos" class="chips" role="group" aria-label="Grupo"></div>
     <div class="tarjetas">

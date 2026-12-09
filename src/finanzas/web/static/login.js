@@ -1,7 +1,7 @@
 // Pantalla de acceso. Los scripts de la app solo se cargan una vez iniciada la sesión: así no
 // piden datos (y no fallan con 401) antes de tiempo. Si la sesión caduca, la página se recarga.
 (() => {
-  const SCRIPTS = ["app.js", "operaciones.js", "aportacion.js", "analisis.js", "pasivos.js"];
+  const SCRIPTS = ["app.js", "operaciones.js", "aportacion.js", "analisis.js", "pasivos.js", "herramientas.js"];
   const nativo = window.fetch.bind(window);
   const $ = (id) => document.getElementById(id);
 

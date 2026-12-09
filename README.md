@@ -317,9 +317,11 @@ sudo systemctl enable --now finanzas-resumen.timer
 sudo systemctl start finanzas-resumen.service    # prueba manual
 ```
 
-**Resumen mensual.** `python resumen.py mensual` resume el mes natural anterior (el día 1 de
-diciembre, noviembre entero): mismo contenido, con «Ganancia del mes». Programarlo el día 1 a las
-20:00 con otro par de unidades:
+**Resumen «mensual».** `python resumen.py mensual` resume los **últimos 30 días** (no el mes
+natural): mismo contenido y mismo patrimonio que el semanal, porque los dos terminan hoy. El
+nombre del comando se conserva por los timers; el mensaje dice «últimos 30 días» con sus fechas.
+Programado el día 1 a las 20:00 (cámbialo en `OnCalendar` si prefieres otro día) con otro par de
+unidades:
 
 ```ini
 # /etc/systemd/system/finanzas-resumen-mensual.service
@@ -351,6 +353,18 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now finanzas-resumen-mensual.timer
 sudo systemctl start finanzas-resumen-mensual.service    # prueba manual
 ```
+
+**Pestaña Herramientas (acciones a demanda).** Además de los temporizadores, la web tiene una
+pestaña con tres botones: «Últimos 7 días» y «Últimos 30 días» (el resumen por Telegram, con una
+espera de 10 s entre envíos iguales) y «Hacer copia ahora» (sube a Dropbox aunque no haya cambios;
+no existe si el servidor arranca con `FINANZAS_DB`).
+
+**Desarrollar en el PC con la base real.** Pulsa «Hacer copia ahora» en la web de la Pi, borra la
+carpeta `data/` del PC y arranca `servir.py`: al ver la base vacía recupera esa última copia de
+Dropbox. Ojo: ese servidor del PC también sube copias a Dropbox cuando cambias datos, y la poda
+(`CONSERVAR`) puede desplazar las de la Pi; si vas a tocar datos de prueba, arranca con una base
+aparte: `$env:FINANZAS_DB = "C:/finance_tracking/data/desarrollo.sqlite3"; python servir.py 8001`
+(con `FINANZAS_DB` no recupera ni sube nada).
 
 Restaurar a mano una copia concreta (con la web parada): `python backup.py listar` y
 `python backup.py restaurar <nombre>`. Conviene probarlo una vez de verdad.

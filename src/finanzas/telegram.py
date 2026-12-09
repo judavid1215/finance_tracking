@@ -20,11 +20,11 @@ def configuracion() -> tuple[str, str] | None:
     return (token, chat) if token and chat else None
 
 
-def avisar(texto: str) -> bool:
-    """Envía `texto` al chat configurado. Devuelve True si Telegram lo aceptó."""
+def enviar(texto: str) -> str | None:
+    """Envía `texto` al chat configurado. Devuelve None si Telegram lo aceptó, o el motivo."""
     cfg = configuracion()
     if cfg is None:
-        return False
+        return "Telegram no está configurado (faltan TELEGRAM_TOKEN y TELEGRAM_CHAT_ID)"
     token, chat = cfg
     cuerpo = json.dumps({"chat_id": chat, "text": texto}).encode()
     peticion = urllib.request.Request(
@@ -32,6 +32,13 @@ def avisar(texto: str) -> bool:
     )
     try:
         with urllib.request.urlopen(peticion, timeout=15) as r:
-            return bool(json.loads(r.read()).get("ok"))
+            return None if json.loads(r.read()).get("ok") else "Telegram rechazó el mensaje"
+    except urllib.error.HTTPError as e:
+        return f"Telegram respondió con el error {e.code}"
     except (OSError, ValueError, urllib.error.URLError):
-        return False
+        return "No se pudo conectar con Telegram"
+
+
+def avisar(texto: str) -> bool:
+    """Envía `texto` al chat configurado. Devuelve True si Telegram lo aceptó."""
+    return enviar(texto) is None

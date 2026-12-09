@@ -33,8 +33,8 @@ def _dos_instrumentos(conn):
 
 
 def test_sin_datos(conn):
-    assert resumen.semanal(conn, HOY) == {"vacio": True}
-    assert "todavía no hay datos" in resumen.texto(resumen.semanal(conn, HOY))
+    assert resumen.semanal(conn, HOY) == {"vacio": True, "tipo": "semanal"}
+    assert "últimos 7 días: todavía no hay datos" in resumen.texto(resumen.semanal(conn, HOY))
 
 
 def test_ganancia_y_mejor_activo(conn):
@@ -75,10 +75,10 @@ def test_valor_por_grupo(conn):
 def test_texto(conn):
     _dos_instrumentos(conn)
     assert resumen.texto(resumen.semanal(conn, HOY)) == (
-        "📊 Resumen semanal (9–15 mar)\n"
+        "📊 Resumen de los últimos 7 días (9–15 mar)\n"
         "Patrimonio: 215 €\n"
         "  · Personal: 215 €\n"
-        "Ganancia de la semana: +15 € (+7,5 %)\n"
+        "Ganancia en 7 días: +15 € (+7,5 %)\n"
         "🏆 Mejor activo: Alfa +10,0 % (+10 €)"
     )
 
@@ -90,25 +90,35 @@ def test_formato_de_importes_negativos_y_miles():
     assert resumen._fechas(date(2026, 2, 27), date(2026, 3, 5)) == "27 feb–5 mar"
 
 
-def test_mensual_es_el_mes_natural_anterior(conn):
-    _dos_instrumentos(conn)  # 10 de cada uno a 10 el 1 de marzo; el 8 vale 10, el 15 vale 11 y 10,5
+def test_mensual_son_los_ultimos_30_dias(conn):
+    _dos_instrumentos(conn)  # 10 de cada uno a 10 el 1 de marzo; el 15 valen 11 y 10,5
     precios.anadir(conn, 1, date(2026, 3, 31), "12")
     precios.anadir(conn, 2, date(2026, 3, 31), "10")
-    d = resumen.mensual(conn, date(2026, 4, 1))
-    assert (d["desde"], d["hasta"]) == (date(2026, 3, 1), date(2026, 3, 31))
+    d = resumen.mensual(conn, date(2026, 3, 31))
+    assert (d["desde"], d["hasta"]) == (date(2026, 3, 2), date(2026, 3, 31))
     assert d["valor"] == Decimal("220")
-    assert d["aportado"] == Decimal("200")  # las dos compras del 1 de marzo
+    assert d["aportado"] == 0  # las compras del 1 de marzo son el punto de partida
     assert d["ganancia"] == Decimal("20")
+    assert d["rentabilidad"] == Decimal("0.1")
     assert d["mejor"]["nombre"] == "Alfa"
-    assert resumen.texto(d).splitlines()[0] == "📅 Resumen mensual (marzo 2026)"
-    assert "Ganancia del mes: +20 € (+10,0 %)" in resumen.texto(d)
+    t = resumen.texto(d)
+    assert t.splitlines()[0] == "📅 Resumen de los últimos 30 días (2–31 mar)"
+    assert "Ganancia en 30 días: +20 € (+10,0 %)" in t
 
 
-def test_mensual_desde_enero_resume_diciembre(conn):
-    assert resumen.mensual(conn, date(2026, 1, 1)) == {"vacio": True}
-    _instrumento(conn, "Alfa", (date(2025, 12, 1), "10", "10"), {
-        date(2025, 12, 1): "10", date(2025, 12, 31): "11",
-    })
-    d = resumen.mensual(conn, date(2026, 1, 1))
-    assert (d["desde"], d["hasta"]) == (date(2025, 12, 1), date(2025, 12, 31))
-    assert resumen.texto(d).splitlines()[0] == "📅 Resumen mensual (diciembre 2025)"
+def test_mensual_cruza_de_mes(conn):
+    d = resumen.mensual(conn, date(2026, 4, 10))
+    assert d == {"vacio": True, "tipo": "mensual"}
+    _dos_instrumentos(conn)
+    d = resumen.mensual(conn, date(2026, 4, 10))
+    assert (d["desde"], d["hasta"]) == (date(2026, 3, 12), date(2026, 4, 10))
+    assert resumen.texto(d).splitlines()[0] == "📅 Resumen de los últimos 30 días (12 mar–10 abr)"
+
+
+def test_semanal_y_mensual_dan_el_mismo_patrimonio(conn):
+    _dos_instrumentos(conn)
+    s, m = resumen.semanal(conn, HOY), resumen.mensual(conn, HOY)
+    assert s["hasta"] == m["hasta"] == HOY
+    assert s["valor"] == m["valor"]
+    assert s["grupos"] == m["grupos"]
+    assert resumen.texto(m).splitlines()[1] == resumen.texto(s).splitlines()[1]  # Patrimonio

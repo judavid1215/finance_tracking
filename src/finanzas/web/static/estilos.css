@@ -284,7 +284,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 .modal h2 { margin: 0; font-size: 18px; }
 .modal p { margin: 0; }
 .nota { font-size: 13px; color: var(--suave); }
-.total-op { margin: 4px 0; padding: 8px 10px; border-radius: 8px; background: var(--borde, rgba(127,127,127,.12)); font-size: 14px; font-variant-numeric: tabular-nums; }
+.total-op { margin: 4px 0; padding: 8px 10px; border-radius: 10px; background: var(--borde, rgba(127,127,127,.12)); font-size: 14px; font-variant-numeric: tabular-nums; }
 .campo { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; font-size: 13px; color: var(--suave); }
 .campo input {
   height: 44px; padding: 0 10px; min-width: 0;
@@ -457,3 +457,10 @@ body:not(.login) #login { display: none; }
 #login button { height: 42px; border-radius: 10px; font: inherit; border: 1px solid var(--borde); }
 #login-error { margin: 0; color: var(--baja); font-size: 14px; }
 #login-info { margin: 0; color: var(--suave); font-size: 14px; }
+
+/* Pestaña Herramientas */
+.herramienta { margin: 0 0 28px; }
+.herramienta h2 { margin: 0 0 6px; font-size: 16px; }
+.herramienta .nota { margin: 0 0 10px; }
+.estado-he { margin: 8px 0 0; font-size: 14px; color: var(--suave); }
+.estado-he.error { color: var(--baja); }

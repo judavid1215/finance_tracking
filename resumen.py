@@ -1,7 +1,7 @@
 """Resumen de la cartera por Telegram. Uso:
 
     python resumen.py semanal              (los últimos 7 días: lo calcula y lo envía)
-    python resumen.py mensual              (el mes natural anterior: lo calcula y lo envía)
+    python resumen.py mensual              (los últimos 30 días: lo calcula y lo envía)
     python resumen.py semanal --imprimir   (solo lo muestra, sin enviar; igual con mensual)
 
 Sale con código distinto de 0 si algo falla, para que systemd lo registre.
