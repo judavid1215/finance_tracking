@@ -114,8 +114,14 @@
       <div class="tarjeta"><span class="etiqueta">Cuota/mes</span><strong id="pa-cuota">–</strong></div>
       <div class="tarjeta"><span class="etiqueta">Capital pagado</span><strong id="pa-capital">–</strong><span class="sub" id="pa-capital-sub"></span></div>
       <div class="tarjeta"><span class="etiqueta">Intereses</span><strong id="pa-intereses">–</strong><span class="sub">pagados</span></div>
+      <div class="tarjeta"><span class="etiqueta">Deuda / activos</span><strong id="pa-ratio-activos">–</strong><span class="sub" id="pa-ratio-activos-sub"></span></div>
+      <div class="tarjeta"><span class="etiqueta">Cuota / ingresos</span><strong id="pa-ratio-ingresos">–</strong><span class="sub" id="pa-ratio-ingresos-sub"></span></div>
     </div>
-    <div class="acciones"><button class="primario" type="button" data-abrir="d-pasivo">+ Pasivo</button></div>
+    <div class="acciones">
+      <button class="primario" type="button" data-abrir="d-pasivo">+ Pasivo</button>
+      <button type="button" id="pa-ingresos">Ingresos mensuales</button>
+      <button type="button" id="pa-exportar">Exportar CSV</button>
+    </div>
     <p id="pa-vacio" class="vacio-an" hidden></p>
     <div id="pa-lista" class="pa-lista"></div>
   </main>

@@ -71,6 +71,7 @@ from finanzas import (
     instrumentos,
     mercado,
     pasivos,
+    pasivos_exportacion,
     periodos,
     posicion,
     ventas,
@@ -844,6 +845,19 @@ def crear_app(
                 {"id": r["id"], "nombre": r["nombre"]}
                 for r in conn.execute("SELECT id, nombre FROM grupos ORDER BY nombre")
             ]
+            ingresos = pasivos.ingresos_mensuales(conn)
+            # Valor actual de las carteras en euros (para deuda/activos): "todos" y por grupo.
+            # None si no se puede calcular (sin datos, divisa distinta del euro o falta un cambio).
+            activos = {}
+            for clave, g in [("todos", None)] + [(str(x["id"]), x["id"]) for x in grupos]:
+                try:
+                    if evolucion.moneda(conn, g, None) != "EUR":
+                        activos[clave] = None
+                        continue
+                    filas = evolucion.serie(conn, g, None)
+                    activos[clave] = filas[-1]["valor"] if filas else None
+                except ValueError:
+                    activos[clave] = None
         finally:
             conn.close()
 
@@ -857,7 +871,55 @@ def crear_app(
                 return {k: limpio(i) for k, i in v.items()}
             return iso(v)
 
-        return jsonify({"grupos": grupos, "pasivos": limpio(lista)})
+        return jsonify({
+            "grupos": grupos,
+            "pasivos": limpio(lista),
+            "activos": limpio(activos),
+            "ingresos_mensuales": limpio(ingresos),
+        })
+
+    @app.put("/api/pasivos/ingresos")
+    def fijar_ingresos():
+        d = request.get_json(silent=True) or {}
+        _cambiar_pasivo(lambda conn: pasivos.fijar_ingresos(conn, d.get("importe")))
+        return "", 204
+
+    def _csv_respuesta(texto, nombre):
+        return send_file(
+            io.BytesIO(texto.encode("utf-8-sig")),
+            mimetype="text/csv",
+            as_attachment=True,
+            download_name=nombre,
+        )
+
+    @app.get("/api/pasivos/exportar")
+    def exportar_pasivos():
+        """?grupo=<id> (opcional): CSV con un pasivo por fila."""
+        grupo_id = _entero("grupo")
+        conn = abrir()
+        try:
+            lista = pasivos.listar(conn, hoy())
+        finally:
+            conn.close()
+        texto = pasivos_exportacion.resumen(lista, grupo_id)
+        if texto is None:
+            abort(404, "No hay pasivos que exportar")
+        return _csv_respuesta(texto, "Pasivos.csv")
+
+    @app.get("/api/pasivos/<int:pasivo_id>/exportar")
+    def exportar_cuadro_pasivo(pasivo_id):
+        """CSV con el cuadro de amortización de un préstamo (el mismo de la pestaña)."""
+        conn = abrir()
+        try:
+            try:
+                c = pasivos.cuadro(conn, pasivo_id, hoy())
+            except ValueError as e:
+                abort(404 if "No existe" in str(e) else 422, str(e))
+        finally:
+            conn.close()
+        return _csv_respuesta(
+            pasivos_exportacion.cuadro(c), pasivos_exportacion.nombre_fichero(c["nombre"], "Amortización - ")
+        )
 
     @app.get("/api/pasivos/<int:pasivo_id>/cuadro")
     def cuadro_pasivo(pasivo_id):

@@ -617,3 +617,29 @@ def cuadro(conn: sqlite3.Connection, pasivo_id: int, hoy: date) -> dict:
         "total_capital": sum((f["capital"] for f in salida), Decimal(0)),
         "total_intereses": sum((f["intereses"] for f in salida), Decimal(0)),
     }
+
+
+def ingresos_mensuales(conn: sqlite3.Connection) -> Decimal | None:
+    """Ingresos netos al mes (euros) que el usuario ha indicado, o None si no los ha puesto."""
+    f = conn.execute("SELECT valor FROM ajustes WHERE clave = 'ingresos_mensuales'").fetchone()
+    return Decimal(f["valor"]) if f else None
+
+
+def fijar_ingresos(conn: sqlite3.Connection, valor) -> None:
+    """Guarda los ingresos mensuales; vacío o 0 los borra."""
+    texto = str(valor if valor is not None else "").strip().replace(",", ".")
+    if texto in ("", "0"):
+        conn.execute("DELETE FROM ajustes WHERE clave = 'ingresos_mensuales'")
+    else:
+        try:
+            v = Decimal(texto)
+        except Exception:
+            raise ValueError("los ingresos deben ser un número")
+        if not v.is_finite() or v < 0:
+            raise ValueError("los ingresos deben ser un número positivo")
+        conn.execute(
+            "INSERT INTO ajustes (clave, valor) VALUES ('ingresos_mensuales', ?) "
+            "ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor",
+            (str(v),),
+        )
+    conn.commit()

@@ -138,6 +138,13 @@ CREATE TABLE IF NOT EXISTS pasivos_movimientos (
 );
 CREATE INDEX IF NOT EXISTS ix_pasivos_mov ON pasivos_movimientos(pasivo_id, fecha);
 
+-- Ajustes sueltos de la app (clave -> valor como texto). Hoy: 'ingresos_mensuales' (euros netos al
+-- mes), solo para el ratio cuota/ingresos de la pestaña Pasivos.
+CREATE TABLE IF NOT EXISTS ajustes (
+    clave  TEXT PRIMARY KEY,
+    valor  TEXT NOT NULL
+);
+
 -- Acceso a la web. Solo se guarda el hash (scrypt con sal) de la contraseña, nunca ella.
 CREATE TABLE IF NOT EXISTS usuarios (
     id       INTEGER PRIMARY KEY,

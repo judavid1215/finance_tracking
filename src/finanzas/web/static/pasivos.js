@@ -100,6 +100,7 @@
       acciones.append(boton("+ Extraordinaria", () => abrirExtra(p)));
       if (p.variable) acciones.append(boton("Cambiar interés", () => abrirInteres(p)));
     }
+    if (p.tipo === "Prestamo") acciones.append(boton("Exportar amortización", () => { window.location.href = `/api/pasivos/${p.id}/exportar`; }));
     acciones.append(boton("Editar", () => abrirPasivo(p)));
     if (cerrado) acciones.append(boton("Reabrir", () => accion(() => enviar(`/api/pasivos/${p.id}/reabrir`, "POST"))));
     else acciones.append(boton("Terminar", () => {
@@ -274,6 +275,18 @@
     $("pa-capital").textContent = importe(capitalPagado);
     $("pa-capital-sub").textContent = prestado ? `${(capitalPagado / prestado * 100).toFixed(1).replace(".", ",")} % de lo prestado` : "";
     $("pa-intereses").textContent = importe(visibles.reduce((s, p) => s + (p.intereses_pagados || 0) * parte(p), 0));
+    // Ratios. Deuda/activos: mi deuda frente al valor de las carteras en euros (sin deuda en el
+    // denominador: es deuda / activos, no sobre patrimonio neto). Cuota/ingresos: solo con todo
+    // a la vista, porque los ingresos no son de un grupo.
+    const deuda = activos.reduce((s, p) => s + p.saldo * parte(p), 0);
+    const cuota = activos.reduce((s, p) => s + (p.cuota || 0) * parte(p), 0);
+    const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")} %`;
+    const valor = datos.activos[String(grupo)] ?? null;
+    $("pa-ratio-activos").textContent = valor ? pct(deuda / valor) : "–";
+    $("pa-ratio-activos-sub").textContent = valor ? `activos ${importe(valor)}` : "sin valor de cartera en euros";
+    const ingresos = datos.ingresos_mensuales;
+    $("pa-ratio-ingresos").textContent = grupo === "todos" && ingresos ? pct(cuota / ingresos) : "–";
+    $("pa-ratio-ingresos-sub").textContent = grupo !== "todos" ? "elige «Todos»" : ingresos ? `ingresos ${importe(ingresos)}/mes` : "indica tus ingresos";
     $("pa-vacio").hidden = visibles.length > 0;
     $("pa-vacio").textContent = "No hay pasivos todavía. Añade uno con «+ Pasivo».";
 
@@ -476,6 +489,21 @@
       error("error-pa-cuadro", "No se pudo cargar el cuadro.");
     }
   }
+  // ---- Ingresos mensuales (solo para el ratio cuota/ingresos) y exportación ----
+  $("pa-ingresos").addEventListener("click", async () => {
+    const actualTxt = datos && datos.ingresos_mensuales ? String(datos.ingresos_mensuales).replace(".", ",") : "";
+    const v = prompt("Ingresos netos al mes (€). Déjalo vacío para quitarlos:", actualTxt);
+    if (v === null) return;
+    try {
+      await enviar("/api/pasivos/ingresos", "PUT", { importe: v });
+      await cargar();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+  $("pa-exportar").addEventListener("click", () => {
+    window.location.href = `/api/pasivos/exportar${grupo === "todos" ? "" : `?grupo=${grupo}`}`;
+  });
 
   window.addEventListener("seccion", (e) => { if (e.detail === "pasivos") cargar(); });
   window.addEventListener("privacidad", () => { if (datos && !$("s-pasivos").hidden) pintar(); });

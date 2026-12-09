@@ -672,3 +672,37 @@ def test_api_pasivos_cuadro(cliente):
         "tipo": "Pignoracion", "nombre": "P", "grupo": g, "importe": "5000", "fecha_inicio": "2025-01-01",
     }).get_json()["id"]
     assert cliente.get(f"/api/pasivos/{pig}/cuadro").status_code == 422
+
+
+def test_api_pasivos_ingresos_y_activos(cliente):
+    d = cliente.get("/api/pasivos").get_json()
+    assert d["ingresos_mensuales"] is None and "todos" in d["activos"]
+    assert cliente.put("/api/pasivos/ingresos", json={"importe": "2500,50"}).status_code == 204
+    assert cliente.get("/api/pasivos").get_json()["ingresos_mensuales"] == 2500.5
+    assert cliente.put("/api/pasivos/ingresos", json={"importe": "abc"}).status_code == 422
+    assert cliente.put("/api/pasivos/ingresos", json={"importe": "-5"}).status_code == 422
+    assert cliente.put("/api/pasivos/ingresos", json={"importe": ""}).status_code == 204
+    assert cliente.get("/api/pasivos").get_json()["ingresos_mensuales"] is None
+
+
+def test_api_pasivos_exportar_csv(cliente):
+    g = cliente.get("/api/opciones").get_json()["grupos"][0]["id"]
+    assert cliente.get("/api/pasivos/exportar").status_code == 404  # aún no hay pasivos
+    pid = cliente.post("/api/pasivos", json={
+        "tipo": "Prestamo", "nombre": "Hipoteca", "grupo": g, "importe": "100000",
+        "fecha_inicio": "2025-07-10", "interes": "3", "anios": "20",
+    }).get_json()["id"]
+    pig = cliente.post("/api/pasivos", json={
+        "tipo": "Pignoracion", "nombre": "Pignora", "grupo": g, "importe": "5000",
+        "fecha_inicio": "2025-01-01",
+    }).get_json()["id"]
+    r = cliente.get("/api/pasivos/exportar")
+    filas = r.get_data(as_text=True).lstrip("﻿").splitlines()
+    assert r.mimetype == "text/csv" and len(filas) == 3 and filas[0].startswith("grupo,nombre,tipo")
+    r = cliente.get(f"/api/pasivos/{pid}/exportar")
+    filas = r.get_data(as_text=True).lstrip("﻿").splitlines()
+    assert filas[0] == "numero,fecha,tipo,cuota,capital,intereses,saldo,estado"
+    assert len(filas) == 241 and filas[-1].split(",")[6] == "0.00"  # 240 cuotas, saldo final 0
+    assert filas[1].endswith("pagada") and filas[-1].endswith("prevista")
+    assert cliente.get(f"/api/pasivos/{pig}/exportar").status_code == 422
+    assert cliente.get("/api/pasivos/99999/exportar").status_code == 404
