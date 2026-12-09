@@ -9,7 +9,7 @@ WORKDIR /app
 RUN pip install "yfinance>=0.2" "flask>=3" "cryptography>=42"
 
 COPY src ./src
-COPY servir.py backup.py crear_usuario.py ./
+COPY servir.py backup.py crear_usuario.py resumen.py ./
 
 # La base vive en /app/data (volumen). No definir FINANZAS_DB: con ella
 # se desactiva la recuperación desde Dropbox al arrancar.

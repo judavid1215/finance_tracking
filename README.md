@@ -229,7 +229,7 @@ Register-ScheduledTask -TaskName "Finanzas backup" -Action $accion -Trigger (New
 Ver el resultado: `Get-ScheduledTaskInfo "Finanzas backup"` (0 = bien). Quitarla:
 `Unregister-ScheduledTask "Finanzas backup" -Confirm:$false`.
 
-**Programarlo en la Raspberry (systemd, una copia diaria a la 1:00).** La web corre en Docker
+**Programarlo en la Raspberry (systemd, una copia diaria a las 8:00).** La web corre en Docker
 (contenedor `finanzas`, accesible solo desde la VPN en `http://<FINANZAS_IP_VPN>:8001`), así que la copia se lanza
 dentro del contenedor, que ya tiene las claves de Dropbox. La hora es la de la Pi
 (`timedatectl` para comprobarla; `sudo timedatectl set-timezone Europe/Madrid` si hace falta).
@@ -252,7 +252,7 @@ ExecStart=/usr/bin/docker exec finanzas python backup.py subir
 Description=Copia diaria de Finanzas
 
 [Timer]
-OnCalendar=*-*-* 01:00:00
+OnCalendar=*-*-* 08:00:00
 Persistent=true    # si estaba apagada a esa hora, la hace al arrancar
 
 [Install]
@@ -279,6 +279,78 @@ arranque. Una base vacía que sustituye se guarda como `<base>.antes-de-restaura
 `TELEGRAM_CHAT_ID` (tu chat) en `.env`, `python backup.py subir` envía «Backup OK» o «Backup FALLIDO».
 Solo hace peticiones salientes y solo escribe a ese chat; sin esas variables no hace nada y un fallo
 de Telegram nunca rompe el backup.
+
+**Resumen semanal y mensual por Telegram.** `python resumen.py semanal` envía al chat el patrimonio, la ganancia
+de los últimos 7 días (con su rentabilidad, mismos criterios que la pestaña Análisis), lo aportado, el
+valor de cada grupo y el activo que mejor ha funcionado (por rentabilidad).
+Usa los precios guardados, sin consultar la red (la web los refresca sola). Con `--imprimir` solo lo
+muestra, sin enviarlo. En la Raspberry, cada domingo a las 20:00, con otro par de unidades systemd:
+
+```ini
+# /etc/systemd/system/finanzas-resumen.service
+[Unit]
+Description=Resumen semanal de Finanzas por Telegram
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec finanzas python resumen.py semanal
+```
+
+```ini
+# /etc/systemd/system/finanzas-resumen.timer
+[Unit]
+Description=Resumen semanal de Finanzas (domingos 20:00)
+
+[Timer]
+OnCalendar=Sun *-*-* 20:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```
+sudo systemctl daemon-reload
+sudo systemctl enable --now finanzas-resumen.timer
+sudo systemctl start finanzas-resumen.service    # prueba manual
+```
+
+**Resumen mensual.** `python resumen.py mensual` resume el mes natural anterior (el día 1 de
+diciembre, noviembre entero): mismo contenido, con «Ganancia del mes». Programarlo el día 1 a las
+20:00 con otro par de unidades:
+
+```ini
+# /etc/systemd/system/finanzas-resumen-mensual.service
+[Unit]
+Description=Resumen mensual de Finanzas por Telegram
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec finanzas python resumen.py mensual
+```
+
+```ini
+# /etc/systemd/system/finanzas-resumen-mensual.timer
+[Unit]
+Description=Resumen mensual de Finanzas (día 1, 20:00)
+
+[Timer]
+OnCalendar=*-*-01 20:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```
+sudo systemctl daemon-reload
+sudo systemctl enable --now finanzas-resumen-mensual.timer
+sudo systemctl start finanzas-resumen-mensual.service    # prueba manual
+```
 
 Restaurar a mano una copia concreta (con la web parada): `python backup.py listar` y
 `python backup.py restaurar <nombre>`. Conviene probarlo una vez de verdad.

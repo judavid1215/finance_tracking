@@ -12,15 +12,17 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 | **Media** | Pasivos: comprobar en el móvil | Cuadro de amortización, tarjetas deuda/activos y cuota/ingresos, «Ingresos mensuales» y los CSV solo están comprobados en el PC. Falta verlos en el móvil (diseño de las tarjetas y del cuadro, descarga de los CSV). |
 | **Media** | Permisos y secretos | Repositorio revisado (sin secretos versionados, ni en el historial; `.gitignore` y `.dockerignore` correctos). Falta, en la Pi: `chmod 700 data`, `chmod 600` en la BD, `data/secreto.key` y `.env`, y comprobar que el contenedor arranca (corre como root, no debería dar problemas). |
 | **Baja** | Login: sesiones revocables y passkeys | Hoy la sesión es una cookie firmada (7 días); cambiar la contraseña las cierra todas. Passkeys (Face ID) exigen HTTPS, así que van con la PWA. |
-| **Baja** | Resumen semanal/mensual y alertas de precio (Telegram) | Después del bot básico; el resumen sale de la pestaña Análisis. |
-| **Baja** | Análisis: TWR (rentabilidad ponderada por tiempo) | |
+| **Media** | Resúmenes semanal y mensual por Telegram: desplegar en la Pi | Código hecho y probado (`resumen.py semanal`, domingos 20:00; `resumen.py mensual`, día 1 a las 20:00). Falta en la Pi: reconstruir la imagen (el `Dockerfile` ahora copia `resumen.py`), crear los dos pares `.service`/`.timer` (README, sección Telegram) y probar con `sudo systemctl start finanzas-resumen.service` y `finanzas-resumen-mensual.service`. |
+| **Baja** | Alertas de precio (Telegram) | Fuera del resumen: avisar si un activo se mueve más de un umbral. |
 | **Baja** | PWA instalable en el móvil | Exige HTTPS: reverse proxy (Caddy) con CA local instalada en el móvil, o dominio propio con Let's Encrypt DNS-01 apuntando a la IP de la VPN. Antes de hacerlo, aclarar qué falla de la web. |
 | **Baja** | App de escritorio / móvil nativa | Solo si hace falta uso sin conexión o notificaciones nativas. |
 | **Pospuesto** | FIFO / cálculo fiscal | Hasta que se haga la declaración de impuestos (hoy coste medio). |
 | **Descartado** | Cifrado de la BD en reposo | Poco beneficio en una Pi sin pantalla y mucha complejidad. |
+| **Descartado** | Análisis: TWR (rentabilidad ponderada por tiempo) | Probado: con aportaciones pequeñas y periodos mensuales sale casi igual que la rentabilidad actual. Retomar solo si hay aportaciones o retiradas grandes. |
 
 ## Backlog (hecho)
 
+- **Resúmenes semanal y mensual (código):** `resumen.py semanal` / `mensual` (patrimonio, ganancia de 7 días, aportado, valor por grupo, mejor activo por rentabilidad); `--imprimir` para verlo sin enviar. Probado con tests y con la base local.
 - **Telegram (código):** `telegram.py`, solo salientes, un único `chat_id`, token en el entorno; `backup.py subir` avisa de OK y de fallo; sin configurar no hace nada y un fallo de Telegram no rompe el backup. Probado desde el PC.
 - **Análisis de la cartera por periodos:** pestaña Análisis con ganancia por mes/año, navegación Grupo → Tipo → Instrumento, desglose por instrumento al pulsar una barra y vista de flujo de cartera (aportado − vendido).
 - **Login:** usuario y contraseña (hash scrypt con sal), cookie de sesión firmada `HttpOnly` + `SameSite=Strict` de 7 días, toda `/api/*` devuelve 401 sin sesión, límite de 5 intentos por IP con 5 minutos de espera (la pantalla muestra intentos restantes y cuenta atrás) y `crear_usuario.py` para crear el usuario o recuperar la contraseña desde la Pi. Desplegado y comprobado en la Pi (v1.4.0); `secreto.key` persiste en el volumen `data/`.
