@@ -7,11 +7,7 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 | Prioridad | Tarea | Notas |
 |---|---|---|
 | **Alta** | WireGuard: revisión de la configuración | En standby hasta tener acceso a la Pi. Ya comprobado: IP fija de DIGI (sin CGNAT, sin DNS dinámico). Falta: un peer por dispositivo, `AllowedIPs` en `/32` en el servidor (`docker exec wg-easy wg show`), `AllowedIPs` mínimos en los clientes, prueba de revocación y prueba desde el móvil con datos. |
-| **Media** | Notificaciones por Telegram: desplegar en la Pi | Código hecho y probado desde el PC (`telegram.py`; `backup.py subir` avisa de OK/fallo; sin configurar no hace nada). Falta en la Pi: crear el bot con @BotFather, poner `TELEGRAM_TOKEN` y `TELEGRAM_CHAT_ID` en `.env`, reconstruir el contenedor y probar con `sudo systemctl start finanzas-backup.service` (`python backup.py subir --forzar`). |
-| **Media** | Backup: pasar el cron de la 1:00 a las 8:00 | Para que el aviso de Telegram no llegue de madrugada. En la Pi: `OnCalendar=*-*-* 08:00:00` en `/etc/systemd/system/finanzas-backup.timer`, luego `sudo systemctl daemon-reload && sudo systemctl restart finanzas-backup.timer` y `systemctl list-timers finanzas-backup.timer`. Actualizar también el README (dice «1:00»). Con `Persistent=true`, si la Pi estaba apagada, se ejecuta al arrancar. |
-| **Media** | Permisos y secretos | Repositorio revisado (sin secretos versionados, ni en el historial; `.gitignore` y `.dockerignore` correctos). Falta, en la Pi: `chmod 700 data`, `chmod 600` en la BD, `data/secreto.key` y `.env`, y comprobar que el contenedor arranca (corre como root, no debería dar problemas). |
 | **Baja** | Login: sesiones revocables y passkeys | Hoy la sesión es una cookie firmada (7 días); cambiar la contraseña las cierra todas. Passkeys (Face ID) exigen HTTPS, así que van con la PWA. |
-| **Media** | Resúmenes semanal y mensual por Telegram: desplegar en la Pi | Código hecho y probado (`resumen.py semanal`, domingos 20:00; `resumen.py mensual`, día 1 a las 20:00). Falta en la Pi: reconstruir la imagen (el `Dockerfile` ahora copia `resumen.py`), crear los dos pares `.service`/`.timer` (README, sección Telegram) y probar con `sudo systemctl start finanzas-resumen.service` y `finanzas-resumen-mensual.service`. Después, probar la pestaña Herramientas en la Pi (reconstruir también la imagen). |
 | **Baja** | Alertas de precio (Telegram) | Fuera del resumen: avisar si un activo se mueve más de un umbral. |
 | **Baja** | PWA instalable en el móvil | Exige HTTPS: reverse proxy (Caddy) con CA local instalada en el móvil, o dominio propio con Let's Encrypt DNS-01 apuntando a la IP de la VPN. Antes de hacerlo, aclarar qué falla de la web. |
 | **Baja** | App de escritorio / móvil nativa | Solo si hace falta uso sin conexión o notificaciones nativas. |
@@ -21,6 +17,7 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 
 ## Backlog (hecho)
 
+- **Desplegado y comprobado en la Pi (v1.5.0-rc1):** Telegram (aviso de backup OK), timers de resumen semanal (domingos 20:00) y mensual (día 1, 20:00), backup diario a las 8:00, pestaña Herramientas y permisos (`data` 700; BD, `secreto.key` y `.env` 600).
 - **Comprobado en el móvil:** Pasivos (cuadro, ratios, ingresos mensuales, CSV), pestaña Herramientas y menú ☰.
 - **Pestaña Herramientas:** enviar el resumen de los últimos 7 o 30 días por Telegram, hacer una copia a Dropbox (para recuperarla en el PC al desarrollar) cuando quieras, desde la web.
 - **Resúmenes semanal y mensual (código):** `resumen.py semanal` / `mensual` (últimos 7 y 30 días: patrimonio, ganancia, aportado, valor por grupo, mejor activo por rentabilidad); `--imprimir` para verlo sin enviar. Probado con tests y con la base local.
