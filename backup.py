@@ -7,6 +7,9 @@
     python backup.py descifrar <copia.enc> [salida]   (abre una copia cifrada para leerla)
     python backup.py listar           (copias que hay en Dropbox)
     python backup.py restaurar [nombre]   (con la web parada; por defecto la más reciente)
+    python backup.py restaurar-ca <carpeta>   (recupera la CA de Caddy, con Caddy parado)
+
+`subir` también sube la CA de Caddy (cifrada) si FINANZAS_CA_DIR apunta a su carpeta.
 
 Sale con código distinto de 0 si algo falla, para que systemd/cron lo registren.
 """
@@ -19,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # para poder importar "finanzas"
 
-from finanzas import backup, cifrado, telegram  # noqa: E402
+from finanzas import backup, backup_ca, cifrado, telegram  # noqa: E402
 
 RUTA_DB = Path(os.environ.get("FINANZAS_DB") or Path(__file__).parent / "data" / "finanzas.sqlite3")
 
@@ -57,6 +60,9 @@ def main(argv: list[str]) -> int:
     sub.add_parser("listar")
     r = sub.add_parser("restaurar")
     r.add_argument("nombre", nargs="?")
+    c = sub.add_parser("restaurar-ca")
+    c.add_argument("carpeta")
+    c.add_argument("--forzar", action="store_true", help="pisar una carpeta que ya tiene ficheros")
     args = p.parse_args(argv)
 
     try:
@@ -82,11 +88,22 @@ def main(argv: list[str]) -> int:
             res = backup.subir(RUTA_DB, cfg, args.conservar, forzar=args.forzar)
             if res["omitida"]:
                 print("Sin cambios desde la última copia: no se sube nada (--forzar para subir).")
-                return 0
-            print(f"Subida {res['nombre']} ({res['tamano'] / 1024:.0f} KiB)")
-            telegram.avisar(f"✅ Backup OK: {res['nombre']} ({res['tamano'] / 1024:.0f} KiB)")
-            for n in res["borradas"]:
-                print(f"  borrada la antigua {n}")
+            else:
+                print(f"Subida {res['nombre']} ({res['tamano'] / 1024:.0f} KiB)")
+                telegram.avisar(f"✅ Backup OK: {res['nombre']} ({res['tamano'] / 1024:.0f} KiB)")
+                for n in res["borradas"]:
+                    print(f"  borrada la antigua {n}")
+            carpeta = os.environ.get("FINANZAS_CA_DIR")
+            if carpeta and Path(carpeta).is_dir():
+                ca = backup_ca.subir(
+                    Path(carpeta), RUTA_DB.with_name("caddy-ca.huella"), cfg, args.forzar
+                )
+                if not ca["omitida"]:
+                    print(f"Subida {backup_ca.NOMBRE} ({ca['tamano'] / 1024:.0f} KiB)")
+                    telegram.avisar(f"✅ CA de Caddy respaldada ({backup_ca.NOMBRE})")
+        elif args.orden == "restaurar-ca":
+            nombres = backup_ca.restaurar(Path(args.carpeta), cfg, args.forzar)
+            print(f"CA de Caddy restaurada en {args.carpeta}: {', '.join(nombres)}")
         elif args.orden == "listar":
             for c in backup.listar(cfg):
                 print(f"{c['nombre']}  {c['tamano'] / 1024:.0f} KiB")

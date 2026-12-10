@@ -13,6 +13,7 @@ services:
     environment:
       TZ: Europe/Madrid
       FINANZAS_PROXY: "1"
+      FINANZAS_CA_DIR: /caddy_data/caddy/pki/authorities/local  # CA de Caddy: se respalda cifrada
       DROPBOX_APP_KEY: ${DROPBOX_APP_KEY:-}
       DROPBOX_REFRESH_TOKEN: ${DROPBOX_REFRESH_TOKEN:-}
       FINANZAS_CLAVE: ${FINANZAS_CLAVE:-}
@@ -20,6 +21,7 @@ services:
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
     volumes:
       - ./data:/app/data
+      - ./caddy_data:/caddy_data:ro
 
   # HTTPS con CA propia (ver Caddyfile). Desde la VPN: https://<FINANZAS_IP_VPN>
   caddy:

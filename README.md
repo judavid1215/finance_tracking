@@ -189,8 +189,18 @@ dispositivo (el certificado raíz dura unos 10 años; los del sitio los renueva 
 3. Ajustes → General → Información → Ajustes de certificados de confianza → activa la CA de Caddy.
 4. Abre `https://172.x.0.50` (ya sin aviso) → Compartir → «Añadir a pantalla de inicio».
 
-**Importante:** la CA vive en `caddy_data/` (con su clave privada; no se sube a git). Inclúyela en tus
-copias de la Pi: si se pierde, Caddy crea otra y hay que repetir los pasos 1-3 en cada dispositivo.
+**Importante:** la CA vive en `caddy_data/` (con su clave privada; no se sube a git). Si se pierde,
+Caddy crea otra y hay que repetir los pasos 1-3 en cada dispositivo. Por eso `finanzas` la respalda
+sola en Dropbox, **cifrada** con `FINANZAS_CLAVE` (`caddy-ca.tar.enc`, un solo fichero que se
+sobrescribe; solo se sube cuando cambia, es decir, casi nunca), junto con la copia de la base
+(`FINANZAS_CA_DIR` apunta a la carpeta, montada en solo lectura). Para recuperarla en una Pi nueva,
+con Caddy parado y la misma `FINANZAS_CLAVE` en el `.env`:
+
+```
+docker compose stop caddy
+docker compose run --rm -v ./caddy_data/caddy/pki/authorities/local:/restaurar finanzas python backup.py restaurar-ca /restaurar
+docker compose up -d
+```
 
 El service worker solo guarda la interfaz (HTML, JS, CSS, iconos) y nunca `/api/*`, así que no queda
 ninguna cifra en el móvil. Sin VPN la app abre la pantalla pero no carga datos. Los iconos se regeneran

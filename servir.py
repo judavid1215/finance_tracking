@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # para poder importar "finanzas"
 
-from finanzas import acceso, actualizacion, backup, db  # noqa: E402
+from finanzas import acceso, actualizacion, backup, backup_ca, db  # noqa: E402
 from finanzas.web.app import crear_app  # noqa: E402
 
 # FINANZAS_DB permite arrancar con otra base (ej. una de prueba) sin tocar la tuya.
@@ -82,6 +82,23 @@ def copiar(silencioso: bool = False) -> None:
             print("[backup] sin cambios")
     else:
         print(f"[backup] subida {res['nombre']}")
+    copiar_ca(cfg)
+
+
+def copiar_ca(cfg: dict) -> None:
+    """Sube la CA de Caddy (cifrada) si cambió. Solo si hay carpeta (FINANZAS_CA_DIR). Nunca
+    lanza: un fallo aquí no debe afectar a la copia de la base."""
+    carpeta = os.environ.get("FINANZAS_CA_DIR")
+    if not carpeta or not Path(carpeta).is_dir():
+        return
+    try:
+        with bloqueo_copia:
+            res = backup_ca.subir(Path(carpeta), RUTA_DB.with_name("caddy-ca.huella"), cfg)
+    except Exception as e:  # noqa: BLE001
+        print(f"[backup] CA de Caddy: fallo: {e}")
+        return
+    if not res["omitida"]:
+        print(f"[backup] subida {backup_ca.NOMBRE}")
 
 
 def _bucle_copia(parar: threading.Event) -> None:
