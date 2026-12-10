@@ -6,7 +6,6 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 
 | Prioridad | Tarea | Notas |
 |---|---|---|
-| **Alta** | WireGuard: revisión de la configuración | En standby hasta tener acceso a la Pi. Ya comprobado: IP fija de DIGI (sin CGNAT, sin DNS dinámico). Falta: un peer por dispositivo, `AllowedIPs` en `/32` en el servidor (`docker exec wg-easy wg show`), `AllowedIPs` mínimos en los clientes, prueba de revocación y prueba desde el móvil con datos. |
 | **Baja** | Login: sesiones revocables y passkeys | Hoy la sesión es una cookie firmada (7 días); cambiar la contraseña las cierra todas. Passkeys (Face ID) exigen HTTPS y un dominio propio. |
 | **Baja** | Alertas de precio (Telegram) | Fuera del resumen: avisar si un activo se mueve más de un umbral. |
 | **Baja** | PWA: dominio propio | Solo si molesta la CA local o se quieren passkeys (WebAuthn pide un nombre, no una IP): Let's Encrypt DNS-01 con Cloudflare; cambia solo el `Caddyfile`. |
@@ -16,6 +15,8 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 | **Descartado** | Análisis: TWR (rentabilidad ponderada por tiempo) | Probado: con aportaciones pequeñas y periodos mensuales sale casi igual que la rentabilidad actual. Retomar solo si hay aportaciones o retiradas grandes. |
 
 ## Backlog (hecho)
+
+- **WireGuard revisado y comprobado (2026-12-10):** un peer por dispositivo (iPhone `10.8.0.2`, iPad `10.8.0.3`), `AllowedIPs` en `/32` en el servidor, preshared key en ambos, IP fija de DIGI (sin CGNAT ni DNS dinámico). Los clientes usan túnel completo (`0.0.0.0/0`, DNS en la Pi) por decisión propia: la VPN se usa en general. Probado desde el móvil con datos y la revocación de un peer. Si se pierde un dispositivo, borrar su peer en wg-easy.
 
 - **PWA desplegada y comprobada (v1.6.0):** `manifest.webmanifest`, iconos (`generar_iconos.py`), `sw.js` (red primero, nunca toca `/api/*`), `pwa.js`; cookie de sesión solo-HTTPS y IP del cliente desde Caddy con `FINANZAS_PROXY=1`; `Caddyfile` con CA local y `/ca.crt` para instalarla; `finanzas` en red interna. Desplegado en la Pi y comprobado en el iPhone (CA instalada, PWA a pantalla completa).
 - **Copia cifrada de la CA de Caddy (v1.6.0):** `backup_ca.py` sube `caddy-ca.tar.enc` a Dropbox (AES-256-GCM, solo si cambia) junto a la copia de la base; `backup.py restaurar-ca` la recupera. Subida y restauración comprobadas en la Pi.
