@@ -9,7 +9,6 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 | **Alta** | WireGuard: revisión de la configuración | En standby hasta tener acceso a la Pi. Ya comprobado: IP fija de DIGI (sin CGNAT, sin DNS dinámico). Falta: un peer por dispositivo, `AllowedIPs` en `/32` en el servidor (`docker exec wg-easy wg show`), `AllowedIPs` mínimos en los clientes, prueba de revocación y prueba desde el móvil con datos. |
 | **Baja** | Login: sesiones revocables y passkeys | Hoy la sesión es una cookie firmada (7 días); cambiar la contraseña las cierra todas. Passkeys (Face ID) exigen HTTPS y un dominio propio. |
 | **Baja** | Alertas de precio (Telegram) | Fuera del resumen: avisar si un activo se mueve más de un umbral. |
-| **Media** | Comprobar la copia de la CA de Caddy | Código hecho (`backup_ca.py`, cifrada en Dropbox como `caddy-ca.tar.enc`). Falta en la Pi: `git pull`, `docker compose up -d --build`, `docker compose exec finanzas python backup.py subir --forzar` y ver el fichero en Dropbox; probar `restaurar-ca` sobre una carpeta temporal. |
 | **Baja** | PWA: dominio propio | Solo si molesta la CA local o se quieren passkeys (WebAuthn pide un nombre, no una IP): Let's Encrypt DNS-01 con Cloudflare; cambia solo el `Caddyfile`. |
 | **Baja** | App de escritorio / móvil nativa | Solo si hace falta uso sin conexión o notificaciones nativas. |
 | **Pospuesto** | FIFO / cálculo fiscal | Hasta que se haga la declaración de impuestos (hoy coste medio). |
@@ -18,7 +17,8 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 
 ## Backlog (hecho)
 
-- **PWA (código):** `manifest.webmanifest`, iconos (`generar_iconos.py`), `sw.js` (red primero, nunca toca `/api/*`), `pwa.js`; cookie de sesión solo-HTTPS y IP del cliente desde Caddy con `FINANZAS_PROXY=1`; `Caddyfile` con CA local y `/ca.crt` para instalarla; `finanzas` en red interna. Desplegado en la Pi y comprobado en el iPhone (CA instalada, PWA a pantalla completa).
+- **PWA desplegada y comprobada (v1.6.0):** `manifest.webmanifest`, iconos (`generar_iconos.py`), `sw.js` (red primero, nunca toca `/api/*`), `pwa.js`; cookie de sesión solo-HTTPS y IP del cliente desde Caddy con `FINANZAS_PROXY=1`; `Caddyfile` con CA local y `/ca.crt` para instalarla; `finanzas` en red interna. Desplegado en la Pi y comprobado en el iPhone (CA instalada, PWA a pantalla completa).
+- **Copia cifrada de la CA de Caddy (v1.6.0):** `backup_ca.py` sube `caddy-ca.tar.enc` a Dropbox (AES-256-GCM, solo si cambia) junto a la copia de la base; `backup.py restaurar-ca` la recupera. Subida y restauración comprobadas en la Pi.
 
 - **Desplegado y comprobado en la Pi (v1.5.0-rc1):** Telegram (aviso de backup OK), timers de resumen semanal (domingos 20:00) y mensual (día 1, 20:00), backup diario a las 8:00, pestaña Herramientas y permisos (`data` 700; BD, `secreto.key` y `.env` 600).
 - **Comprobado en el móvil:** Pasivos (cuadro, ratios, ingresos mensuales, CSV), pestaña Herramientas y menú ☰.
