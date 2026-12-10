@@ -81,6 +81,7 @@ from finanzas import (
     resumen,
     telegram,
     ventas,
+    version,
 )
 
 
@@ -275,7 +276,7 @@ def crear_app(
 
     @app.get("/api/estado")
     def estado():
-        return jsonify({"actualizado": actualizado()})
+        return jsonify({"actualizado": actualizado(), "version": version.VERSION})
 
     @app.get("/api/opciones")
     def opciones():

@@ -41,4 +41,9 @@
   $("he-copia").addEventListener("click", () =>
     lanzar($("he-copia"), "/api/herramientas/copia", "he-copia-estado", "Subiendo a Dropbox…",
       (r) => `Copia subida: ${r.nombre} (${Math.round(r.tamano / 1024)} KiB) ✓`));
+
+  // Versión que está corriendo (la sesión ya está iniciada cuando se ve esta pestaña).
+  fetch("/api/estado").then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d && d.version) $("he-version").textContent = "Versión v" + d.version;
+  }).catch(() => {});
 })();
