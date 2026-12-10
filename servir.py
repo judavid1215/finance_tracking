@@ -160,6 +160,8 @@ if __name__ == "__main__":
         tras_operacion=tras_operacion,
         # con una base de prueba (FINANZAS_DB) nada se respalda, tampoco a mano
         copia_ahora=None if os.environ.get("FINANZAS_DB") else copia_manual,
+        # FINANZAS_PROXY=1 solo cuando Caddy es la única entrada (ver docker-compose.yml)
+        detras_de_proxy=os.environ.get("FINANZAS_PROXY") == "1",
     ).run(
         host="0.0.0.0", port=puerto
     )

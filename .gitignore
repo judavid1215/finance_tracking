@@ -10,3 +10,4 @@ __pycache__/
 data/
 .idea/
 import_data/
+caddy_data/

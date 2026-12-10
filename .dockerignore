@@ -15,3 +15,5 @@ scripts
 README.md
 Dockerfile
 docker-compose.yml
+caddy_data
+Caddyfile

@@ -3,16 +3,16 @@ services:
     build: .
     container_name: finanzas
     restart: unless-stopped
-    # Sin "ports": el puerto no se publica en la Pi, así que ni la LAN ni la propia Pi llegan a la
-    # app. Solo se entra desde la VPN: wg-easy y finanzas comparten red y el cliente VPN va a
-    # http://<FINANZAS_IP_VPN>:8001
+    # Sin "ports" y fuera de la red de la VPN: a la app solo llega Caddy (red "interna"), que es
+    # quien tiene la IP de la VPN. Por eso FINANZAS_PROXY=1 es seguro (nadie puede falsear la IP
+    # del cliente saltándose el proxy).
     networks:
-      vpn:
-        ipv4_address: ${FINANZAS_IP_VPN:?define FINANZAS_IP_VPN en .env (IP libre de la red wg-easy_default)}
+      - interna
     # Compose lee .env de esta carpeta y sustituye estas variables
     # (solo las de Dropbox y Telegram; el resto del .env no entra al contenedor)
     environment:
       TZ: Europe/Madrid
+      FINANZAS_PROXY: "1"
       DROPBOX_APP_KEY: ${DROPBOX_APP_KEY:-}
       DROPBOX_REFRESH_TOKEN: ${DROPBOX_REFRESH_TOKEN:-}
       FINANZAS_CLAVE: ${FINANZAS_CLAVE:-}
@@ -21,7 +21,27 @@ services:
     volumes:
       - ./data:/app/data
 
+  # HTTPS con CA propia (ver Caddyfile). Desde la VPN: https://<FINANZAS_IP_VPN>
+  caddy:
+    image: caddy:2
+    container_name: finanzas-caddy
+    restart: unless-stopped
+    depends_on:
+      - finanzas
+    networks:
+      vpn:
+        ipv4_address: ${FINANZAS_IP_VPN:?define FINANZAS_IP_VPN en .env (IP libre de la red wg-easy_default)}
+      interna:
+    environment:
+      FINANZAS_IP_VPN: ${FINANZAS_IP_VPN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Aquí vive la CA (clave privada incluida). Guarda una copia de esta carpeta: si se pierde, se
+      # genera una CA nueva y hay que reinstalar el certificado en todos los dispositivos.
+      - ./caddy_data:/data
+
 networks:
   vpn:
     external: true
     name: wg-easy_default
+  interna: {}

@@ -1,0 +1,32 @@
+# HTTPS con CA propia de Caddy para la PWA. Solo es alcanzable desde la VPN: este contenedor
+# toma la IP FINANZAS_IP_VPN de la red de wg-easy y `finanzas` queda en una red interna.
+{
+	local_certs
+	# Sin dominio se entra por IP: el navegador no envía nombre (SNI), así que Caddy usa este
+	default_sni {$FINANZAS_IP_VPN}
+	admin off
+}
+
+https://{$FINANZAS_IP_VPN} {
+	tls internal
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# Certificado raíz (público) para instalarlo en el móvil: https://<IP>/ca.crt
+	# Solo se sirve ese archivo, nunca la carpeta (junto a él vive la clave privada de la CA).
+	handle /ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		file_server
+	}
+
+	handle {
+		reverse_proxy finanzas:8001
+	}
+}

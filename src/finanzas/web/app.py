@@ -57,6 +57,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from flask import Flask, abort, jsonify, request, send_file, session
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from finanzas import (
     acceso,
@@ -109,6 +110,7 @@ def crear_app(
     copia_ahora=None,
     secreto: str | None = None,
     limite=None,
+    detras_de_proxy: bool = False,
 ) -> Flask:
     """`hoy` es una función (para poder fijar la fecha en los tests). `actualizado` devuelve
     cuándo se actualizaron los precios por última vez (texto ISO en UTC) o None si no se sabe.
@@ -119,8 +121,12 @@ def crear_app(
     y devuelve {nombre, tamano} (None: el servidor no la ofrece, p. ej. con una base de prueba).
     `secreto` activa el acceso con usuario y contraseña
     (firma las cookies de sesión): sin él no se pide login, solo para los tests. `limite` es el
-    LimiteIntentos del login (un límite nuevo por defecto)."""
+    LimiteIntentos del login (un límite nuevo por defecto). `detras_de_proxy`: la app solo es
+    alcanzable a través de un proxy HTTPS de confianza (Caddy): se toma de él la IP real del
+    cliente (para el límite de intentos) y la cookie de sesión pasa a ser solo-HTTPS."""
     app = Flask(__name__, static_folder="static", static_url_path="/static")
+    if detras_de_proxy:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     def abrir():
         return db.conectar(str(ruta_db))
@@ -141,6 +147,7 @@ def crear_app(
         app.config.update(
             SESSION_COOKIE_HTTPONLY=True,
             SESSION_COOKIE_SAMESITE="Strict",
+            SESSION_COOKIE_SECURE=detras_de_proxy,
             PERMANENT_SESSION_LIFETIME=timedelta(days=7),
         )
         intentos = limite or acceso.LimiteIntentos()
@@ -213,6 +220,20 @@ def crear_app(
     @app.get("/")
     def pagina():
         return app.send_static_file("index.html")
+
+    # PWA: el manifest y el service worker van en la raíz (el worker solo controla su carpeta).
+    # Son públicos y no llevan datos; el worker no se cachea para que las actualizaciones lleguen.
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        resp = app.send_static_file("manifest.webmanifest")
+        resp.mimetype = "application/manifest+json"
+        return resp
+
+    @app.get("/sw.js")
+    def service_worker():
+        resp = app.send_static_file("sw.js")
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
     def _fallo(mensaje: str, codigo: int):
         """Error de las herramientas, en JSON para que la página enseñe solo el mensaje."""

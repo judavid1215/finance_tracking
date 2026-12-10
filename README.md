@@ -165,14 +165,36 @@ En la Raspberry (Docker): `docker compose exec finanzas python crear_usuario.py`
 
 ### Acceso solo desde la VPN (Raspberry)
 
-`docker-compose.yml` no publica el puerto: `finanzas` se une a la red de `wg-easy`
-(`wg-easy_default`) con una IP fija y solo se llega a ella desde un cliente WireGuard.
+IP de la Raspberry Pi en la LAN: `192.168.50.136` (para SSH; no es la `FINANZAS_IP_VPN`).
+
+`docker-compose.yml` no publica ningún puerto. Hay dos contenedores: `caddy` (HTTPS) se une a la red de
+`wg-easy` (`wg-easy_default`) con una IP fija, y `finanzas` queda en una red interna a la que solo llega
+Caddy. Solo se entra desde un cliente WireGuard.
 
 1. Mira la subred: `docker network inspect wg-easy_default --format '{{(index .IPAM.Config 0).Subnet}}'`
 2. Elige una IP libre de esa subred (no la `.1` ni la de `wg-easy`; por ejemplo la `.50`) y
    ponla en el `.env` de esta carpeta: `FINANZAS_IP_VPN=172.x.0.50`
 3. `docker compose up -d --build`
-4. Desde el móvil, con la VPN activa: `http://172.x.0.50:8001`. Sin VPN, desde la LAN, no debe abrir.
+4. Desde el móvil, con la VPN activa: `https://172.x.0.50`. Sin VPN, desde la LAN, no debe abrir.
+
+### PWA (icono en el móvil, sin barra de Safari) con la CA de Caddy
+
+La web es instalable (manifest + service worker + iconos), pero el navegador solo lo permite con HTTPS.
+Caddy genera su propia CA y firma el certificado de la IP; solo hay que fiarse de ella una vez por
+dispositivo (el certificado raíz dura unos 10 años; los del sitio los renueva Caddy solo).
+
+**iPhone** (con la VPN activa):
+1. En Safari abre `https://172.x.0.50/ca.crt` (avisará de que no es seguro: continúa) y permite la descarga del perfil.
+2. Ajustes → General → VPN y gestión de dispositivos → instala el perfil descargado.
+3. Ajustes → General → Información → Ajustes de certificados de confianza → activa la CA de Caddy.
+4. Abre `https://172.x.0.50` (ya sin aviso) → Compartir → «Añadir a pantalla de inicio».
+
+**Importante:** la CA vive en `caddy_data/` (con su clave privada; no se sube a git). Inclúyela en tus
+copias de la Pi: si se pierde, Caddy crea otra y hay que repetir los pasos 1-3 en cada dispositivo.
+
+El service worker solo guarda la interfaz (HTML, JS, CSS, iconos) y nunca `/api/*`, así que no queda
+ninguna cifra en el móvil. Sin VPN la app abre la pantalla pero no carga datos. Los iconos se regeneran
+con `python generar_iconos.py`. Si un día compras un dominio, solo cambia el `Caddyfile` (ver ROADMAP).
 
 Detalles: `wg-easy` enmascara el tráfico de los clientes, así que `finanzas` ve a todos con la misma IP
 (el límite de intentos es común a todos tus dispositivos). Si los clientes WireGuard solo tienen la
@@ -230,7 +252,7 @@ Ver el resultado: `Get-ScheduledTaskInfo "Finanzas backup"` (0 = bien). Quitarla
 `Unregister-ScheduledTask "Finanzas backup" -Confirm:$false`.
 
 **Programarlo en la Raspberry (systemd, una copia diaria a las 8:00).** La web corre en Docker
-(contenedor `finanzas`, accesible solo desde la VPN en `http://<FINANZAS_IP_VPN>:8001`), así que la copia se lanza
+(contenedor `finanzas`, accesible solo desde la VPN en `https://<FINANZAS_IP_VPN>` a través de Caddy), así que la copia se lanza
 dentro del contenedor, que ya tiene las claves de Dropbox. La hora es la de la Pi
 (`timedatectl` para comprobarla; `sudo timedatectl set-timezone Europe/Madrid` si hace falta).
 
