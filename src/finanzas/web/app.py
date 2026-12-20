@@ -42,7 +42,7 @@
   POST /api/pasivos/<id>/interes  (desde, interes) y DELETE /api/pasivos/<id>/interes/<desde>
   POST /api/pasivos/<id>/cerrar  (fecha, opcional: hoy) y POST /api/pasivos/<id>/reabrir
 - GET /api/aportacion/<id>  evolución de una compra concreta, en la divisa del instrumento
-- Herramientas: POST /api/herramientas/resumen/<semanal|mensual> envía ese resumen por Telegram
+- Herramientas: POST /api/herramientas/resumen/<diario|semanal|mensual> envía ese resumen por Telegram
   ahora; POST /api/herramientas/copia sube una copia a Dropbox ahora (si el servidor la ofrece)
 
 Las cantidades salen como números normales (float): son solo para dibujar el gráfico; los
@@ -244,8 +244,8 @@ def crear_app(
 
     @app.post("/api/herramientas/resumen/<tipo>")
     def enviar_resumen(tipo):
-        """Envía por Telegram el resumen semanal o mensual ahora, como haría el temporizador."""
-        if tipo not in ("semanal", "mensual"):
+        """Envía por Telegram el resumen diario, semanal o mensual ahora, como haría el temporizador."""
+        if tipo not in ("diario", "semanal", "mensual"):
             return _fallo("Resumen desconocido", 404)
         ahora = time.monotonic()
         if ahora - espera_resumen.get(tipo, -ESPERA_RESUMEN) < ESPERA_RESUMEN:

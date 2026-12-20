@@ -33,10 +33,13 @@ def test_resumen_se_envia_por_telegram(ruta, monkeypatch):
     r = c.post("/api/herramientas/resumen/mensual")
     assert r.status_code == 200
     assert enviados[1].startswith("📅 Resumen de los últimos 30 días")
+    r = c.post("/api/herramientas/resumen/diario")
+    assert r.status_code == 200
+    assert enviados[2].startswith("🌙 Resumen de hoy")
 
 
 def test_resumen_tipo_desconocido(ruta):
-    assert _cliente(ruta).post("/api/herramientas/resumen/diario").status_code == 404
+    assert _cliente(ruta).post("/api/herramientas/resumen/anual").status_code == 404
 
 
 def test_resumen_si_telegram_falla_lo_dice(ruta, monkeypatch):

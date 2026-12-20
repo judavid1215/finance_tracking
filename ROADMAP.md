@@ -16,6 +16,8 @@ Solo lo que falta, por prioridad. Lo ya hecho está en el [Backlog](#backlog-hec
 
 ## Backlog (hecho)
 
+- **Resumen diario (código, falta desplegar):** `resumen.py diario` (solo hoy, desde el cierre de ayer) y botón «Hoy» en Herramientas. En la Pi falta crear `finanzas-resumen-diario.service/.timer` (20:00, ver README) y desplegar.
+
 - **WireGuard revisado y comprobado (2026-12-10):** un peer por dispositivo (iPhone `10.8.0.2`, iPad `10.8.0.3`), `AllowedIPs` en `/32` en el servidor, preshared key en ambos, IP fija de DIGI (sin CGNAT ni DNS dinámico). Los clientes usan túnel completo (`0.0.0.0/0`, DNS en la Pi) por decisión propia: la VPN se usa en general. Probado desde el móvil con datos y la revocación de un peer. Si se pierde un dispositivo, borrar su peer en wg-easy.
 
 - **PWA desplegada y comprobada (v1.6.0):** `manifest.webmanifest`, iconos (`generar_iconos.py`), `sw.js` (red primero, nunca toca `/api/*`), `pwa.js`; cookie de sesión solo-HTTPS y IP del cliente desde Caddy con `FINANZAS_PROXY=1`; `Caddyfile` con CA local y `/ca.crt` para instalarla; `finanzas` en red interna. Desplegado en la Pi y comprobado en el iPhone (CA instalada, PWA a pantalla completa).

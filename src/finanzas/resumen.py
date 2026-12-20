@@ -1,6 +1,6 @@
-"""Resumen semanal y mensual de la cartera, en texto para Telegram.
+"""Resumen diario, semanal y mensual de la cartera, en texto para Telegram.
 
-El semanal son los últimos 7 días y el mensual los últimos 30: los dos terminan hoy (de hace N
+El diario es solo hoy (desde el cierre de ayer). El semanal son los últimos 7 días y el mensual los últimos 30: los dos terminan hoy (de hace N
 días, sin contarlo, a hoy), así que dan el mismo patrimonio. Todo en euros,
 con los mismos criterios que la pestaña Análisis (ver analisis.py):
 
@@ -20,7 +20,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from finanzas import divisas, evolucion, grupos
 
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
-DIAS = {"semanal": 7, "mensual": 30}  # días que abarca cada resumen
+DIAS = {"diario": 1, "semanal": 7, "mensual": 30}  # días que abarca cada resumen
 
 
 def _estado(serie: list[dict], dia: date) -> dict | None:
@@ -95,6 +95,12 @@ def _resumen(conn: sqlite3.Connection, tipo: str, inicio: date, fin: date) -> di
     }
 
 
+def diario(conn: sqlite3.Connection, hoy: date | None = None) -> dict:
+    """Resumen de hoy: cambio desde el cierre de ayer (ver _resumen)."""
+    hoy = hoy or date.today()
+    return _resumen(conn, "diario", hoy - timedelta(days=DIAS["diario"]), hoy)
+
+
 def semanal(conn: sqlite3.Connection, hoy: date | None = None) -> dict:
     """Resumen de los últimos 7 días, hasta hoy (ver _resumen)."""
     hoy = hoy or date.today()
@@ -121,6 +127,8 @@ def _porcentaje(x: Decimal | None) -> str:
 
 
 def _fechas(desde: date, hasta: date) -> str:
+    if desde == hasta:
+        return f"{hasta.day} {MESES[hasta.month - 1]}"
     if desde.month == hasta.month:
         return f"{desde.day}–{hasta.day} {MESES[hasta.month - 1]}"
     return f"{desde.day} {MESES[desde.month - 1]}–{hasta.day} {MESES[hasta.month - 1]}"
@@ -130,16 +138,16 @@ def texto(datos: dict, tipo: str = "semanal") -> str:
     """El mensaje de Telegram a partir de semanal() o mensual()."""
     tipo = datos.get("tipo", tipo)
     dias = DIAS[tipo]
-    icono = "📅" if tipo == "mensual" else "📊"
+    icono = {"diario": "🌙", "semanal": "📊", "mensual": "📅"}[tipo]
+    periodo = "de hoy" if tipo == "diario" else f"de los últimos {dias} días"
     if datos.get("vacio"):
-        return f"{icono} Resumen de los últimos {dias} días: todavía no hay datos de la cartera."
-    cabecera = (
-        f"{icono} Resumen de los últimos {dias} días ({_fechas(datos['desde'], datos['hasta'])})"
-    )
+        return f"{icono} Resumen {periodo}: todavía no hay datos de la cartera."
+    cabecera = f"{icono} Resumen {periodo} ({_fechas(datos['desde'], datos['hasta'])})"
     lineas = [cabecera, f"Patrimonio: {_euros(datos['valor'])}"]
     lineas += [f"  · {g['nombre']}: {_euros(g['valor'])}" for g in datos["grupos"]]
     ganancia = _euros(datos["ganancia"], True)
-    lineas.append(f"Ganancia en {dias} días: {ganancia} ({_porcentaje(datos['rentabilidad'])})")
+    cuando = "hoy" if tipo == "diario" else f"en {dias} días"
+    lineas.append(f"Ganancia {cuando}: {ganancia} ({_porcentaje(datos['rentabilidad'])})")
     if datos["aportado"]:
         lineas.append(f"Aportado: {_euros(datos['aportado'])}")
     m = datos["mejor"]

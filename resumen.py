@@ -1,5 +1,6 @@
 """Resumen de la cartera por Telegram. Uso:
 
+    python resumen.py diario               (hoy: lo calcula y lo envía)
     python resumen.py semanal              (los últimos 7 días: lo calcula y lo envía)
     python resumen.py mensual              (los últimos 30 días: lo calcula y lo envía)
     python resumen.py semanal --imprimir   (solo lo muestra, sin enviar; igual con mensual)
@@ -22,7 +23,7 @@ RUTA_DB = Path(os.environ.get("FINANZAS_DB") or Path(__file__).parent / "data" /
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description="Resumen de la cartera por Telegram")
     sub = p.add_subparsers(dest="orden", required=True)
-    for orden in ("semanal", "mensual"):
+    for orden in ("diario", "semanal", "mensual"):
         s = sub.add_parser(orden)
         s.add_argument("--imprimir", action="store_true", help="mostrarlo sin enviarlo")
     args = p.parse_args(argv)

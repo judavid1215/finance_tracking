@@ -122,3 +122,17 @@ def test_semanal_y_mensual_dan_el_mismo_patrimonio(conn):
     assert s["valor"] == m["valor"]
     assert s["grupos"] == m["grupos"]
     assert resumen.texto(m).splitlines()[1] == resumen.texto(s).splitlines()[1]  # Patrimonio
+
+
+def test_diario_es_solo_hoy(conn):
+    _dos_instrumentos(conn)
+    d = resumen.diario(conn, HOY)
+    assert d["desde"] == d["hasta"] == HOY
+    t = resumen.texto(d)
+    assert t.splitlines()[0] == "🌙 Resumen de hoy (15 mar)"
+    assert "Ganancia hoy:" in t
+    assert "últimos" not in t
+
+
+def test_diario_sin_datos(conn):
+    assert "Resumen de hoy: todavía no hay datos" in resumen.texto(resumen.diario(conn, HOY))

@@ -312,7 +312,7 @@ arranque. Una base vacía que sustituye se guarda como `<base>.antes-de-restaura
 Solo hace peticiones salientes y solo escribe a ese chat; sin esas variables no hace nada y un fallo
 de Telegram nunca rompe el backup.
 
-**Resumen semanal y mensual por Telegram.** `python resumen.py semanal` envía al chat el patrimonio, la ganancia
+**Resumen diario, semanal y mensual por Telegram.** `python resumen.py semanal` envía al chat el patrimonio, la ganancia
 de los últimos 7 días (con su rentabilidad, mismos criterios que la pestaña Análisis), lo aportado, el
 valor de cada grupo y el activo que mejor ha funcionado (por rentabilidad).
 Usa los precios guardados, sin consultar la red (la web los refresca sola). Con `--imprimir` solo lo
@@ -386,8 +386,42 @@ sudo systemctl enable --now finanzas-resumen-mensual.timer
 sudo systemctl start finanzas-resumen-mensual.service    # prueba manual
 ```
 
+**Resumen «diario».** `python resumen.py diario` resume solo hoy (el cambio desde el cierre de ayer):
+mismo formato que los otros. Programado cada día a las 20:00 con otro par de unidades:
+
+```ini
+# /etc/systemd/system/finanzas-resumen-diario.service
+[Unit]
+Description=Resumen diario de Finanzas por Telegram
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec finanzas python resumen.py diario
+```
+
+```ini
+# /etc/systemd/system/finanzas-resumen-diario.timer
+[Unit]
+Description=Resumen diario de Finanzas (cada día 20:00)
+
+[Timer]
+OnCalendar=*-*-* 20:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```
+sudo systemctl daemon-reload
+sudo systemctl enable --now finanzas-resumen-diario.timer
+sudo systemctl start finanzas-resumen-diario.service    # prueba manual
+```
+
 **Pestaña Herramientas (acciones a demanda).** Además de los temporizadores, la web tiene una
-pestaña con tres botones: «Últimos 7 días» y «Últimos 30 días» (el resumen por Telegram, con una
+pestaña con cuatro botones: «Hoy», «Últimos 7 días» y «Últimos 30 días» (el resumen por Telegram, con una
 espera de 10 s entre envíos iguales) y «Hacer copia ahora» (sube a Dropbox aunque no haya cambios;
 no existe si el servidor arranca con `FINANZAS_DB`).
 
